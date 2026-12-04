@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BookOpen,
+  CalendarClock,
+  CheckCircle2,
   Clock,
   GraduationCap,
   Play,
@@ -13,12 +15,49 @@ import {
   UserCheck,
 } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
+import { ApiError, competitionsApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import type { CompetitionPublic, CompetitionStatus } from "@/types/competition";
+
+function formatClock(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+const COMP_BADGE: Record<CompetitionStatus, "neutral" | "brand" | "success" | "warning"> = {
+  DRAFT: "neutral",
+  PUBLISHED: "brand",
+  LIVE: "success",
+  ENDED: "warning",
+};
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { user, loading } = useAuth();
-  const [joinNotice, setJoinNotice] = useState<string | null>(null);
+  const { user, token, loading } = useAuth();
+
+  const [competitions, setCompetitions] = useState<CompetitionPublic[]>([]);
+  const [fetching, setFetching] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [tickOffset, setTickOffset] = useState(0);
+
+  const loadCompetitions = useCallback(async () => {
+    if (!token) return;
+    setFetching(true);
+    setError(null);
+    try {
+      const res = await competitionsApi.list(token);
+      setCompetitions(res.items);
+      setTickOffset(0);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to load competitions.");
+    } finally {
+      setFetching(false);
+    }
+  }, [token]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -26,17 +65,84 @@ export default function DashboardPage() {
     }
   }, [loading, user, router]);
 
+  useEffect(() => {
+    if (token && user) {
+      void loadCompetitions();
+    }
+  }, [token, user, loadCompetitions]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setTickOffset((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const primaryCompetition = useMemo(() => {
+    return (
+      competitions.find((c) => c.status === "LIVE") ||
+      competitions.find((c) => c.status === "PUBLISHED") ||
+      competitions[0] ||
+      null
+    );
+  }, [competitions]);
+
+  const liveRemainingSeconds = useMemo(() => {
+    const reg = primaryCompetition?.my_registration;
+    if (reg?.remaining_seconds !== null && reg?.remaining_seconds !== undefined) {
+      return Math.max(0, reg.remaining_seconds - tickOffset);
+    }
+    if (primaryCompetition) {
+      return primaryCompetition.duration_minutes * 60;
+    }
+    return 90 * 60;
+  }, [primaryCompetition, tickOffset]);
+
+  const handleRegister = async (comp: CompetitionPublic) => {
+    if (!token) return;
+    setBusyId(comp.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await competitionsApi.register(comp.id, token);
+      setNotice(`Registered for "${comp.title}".`);
+      await loadCompetitions();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to register.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleStartOrResume = async (comp: CompetitionPublic) => {
+    if (!token) return;
+    setBusyId(comp.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const reg = await competitionsApi.start(comp.id, token);
+      await loadCompetitions();
+      setNotice(
+        `Your 90-minute timer is active (${formatClock(reg.remaining_seconds ?? comp.duration_minutes * 60)} remaining). Problem workspace opens in Phase 5.`,
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to start competition.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   if (loading || !user) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <Card>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Verifying your session...
-          </p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Verifying your session...</p>
         </Card>
       </div>
     );
   }
+
+  const reg = primaryCompetition?.my_registration;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -51,28 +157,59 @@ export default function DashboardPage() {
             Welcome, {user.full_name}
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Review the competition rules, verify your university profile, and prepare to start your
-            90-minute individual session.
+            Review the competition rules, verify your university profile, and start your 90-minute
+            individual session.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() =>
-            setJoinNotice(
-              "Competition management endpoints will connect here in Phase 4 so you can register for and start a published contest.",
-            )
-          }
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500"
-        >
-          <Play className="h-4 w-4" />
-          Join / Start Competition
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          {(user.role === "ADMIN" || user.role === "ORGANIZER") && (
+            <Link
+              href="/admin"
+              className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Open Admin Console
+            </Link>
+          )}
+          {primaryCompetition && !reg && primaryCompetition.status !== "ENDED" && (
+            <button
+              type="button"
+              disabled={busyId === primaryCompetition.id}
+              onClick={() => handleRegister(primaryCompetition)}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500 disabled:opacity-60"
+            >
+              <Play className="h-4 w-4" />
+              {busyId === primaryCompetition.id ? "Registering..." : "Join Competition"}
+            </button>
+          )}
+          {primaryCompetition && reg && primaryCompetition.status === "LIVE" && (
+            <button
+              type="button"
+              disabled={busyId === primaryCompetition.id || reg.status === "COMPLETED"}
+              onClick={() => handleStartOrResume(primaryCompetition)}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-500 disabled:opacity-60"
+            >
+              <Play className="h-4 w-4" />
+              {reg.status === "IN_PROGRESS"
+                ? "Resume Competition"
+                : reg.status === "COMPLETED"
+                  ? "Session Completed"
+                  : "Start 90-Min Session"}
+            </button>
+          )}
+        </div>
       </div>
 
-      {joinNotice && (
-        <div className="mb-6 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-200">
-          {joinNotice}
+      {error && (
+        <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200">
+          {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="mb-6 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{notice}</span>
         </div>
       )}
 
@@ -86,10 +223,12 @@ export default function DashboardPage() {
             <ShieldCheck className="h-4 w-4 text-indigo-500" />
           </div>
           <p className="mt-3 text-2xl font-bold text-slate-900 dark:text-white">
-            Awaiting Contest
+            {primaryCompetition ? primaryCompetition.status : "Awaiting Contest"}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            No live competition is currently open for enrollment.
+            {primaryCompetition
+              ? primaryCompetition.title
+              : "No published competition is currently available."}
           </p>
         </Card>
 
@@ -101,10 +240,12 @@ export default function DashboardPage() {
             <Clock className="h-4 w-4 text-emerald-500" />
           </div>
           <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
-            90:00
+            {formatClock(liveRemainingSeconds)}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Individual 90-minute timer starts when you enter an active contest.
+            {reg?.status === "IN_PROGRESS"
+              ? "Server-authoritative timer running"
+              : "Individual 90-minute timer starts when you enter a live contest."}
           </p>
         </Card>
 
@@ -116,13 +257,88 @@ export default function DashboardPage() {
             <UserCheck className="h-4 w-4 text-amber-500" />
           </div>
           <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
-            05:00
+            {formatClock(primaryCompetition?.problem_duration_seconds ?? 300)}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             500 pts initial score, decaying by 100 pts each completed minute.
           </p>
         </Card>
       </div>
+
+      {/* Published Competitions List */}
+      <Card className="mt-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CalendarClock className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              Available Competitions
+            </h2>
+          </div>
+        </div>
+
+        {fetching ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">Loading competitions...</p>
+        ) : competitions.length === 0 ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            No published competitions yet. Check back soon or contact your organizer.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {competitions.map((comp) => {
+              const compReg = comp.my_registration;
+              return (
+                <div
+                  key={comp.id}
+                  className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
+                >
+                  <div className="max-w-2xl">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={COMP_BADGE[comp.status]}>{comp.status}</Badge>
+                      {compReg && <Badge variant="brand">{compReg.status}</Badge>}
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        Starts: {new Date(comp.start_time).toLocaleString()}
+                      </span>
+                    </div>
+                    <h3 className="mt-1.5 text-base font-bold text-slate-900 dark:text-white">
+                      {comp.title}
+                    </h3>
+                    <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+                      {comp.description}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {!compReg && comp.status !== "ENDED" && (
+                      <button
+                        type="button"
+                        disabled={busyId === comp.id}
+                        onClick={() => handleRegister(comp)}
+                        className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+                      >
+                        {busyId === comp.id ? "Joining..." : "Register"}
+                      </button>
+                    )}
+                    {compReg && comp.status === "LIVE" && (
+                      <button
+                        type="button"
+                        disabled={busyId === comp.id || compReg.status === "COMPLETED"}
+                        onClick={() => handleStartOrResume(comp)}
+                        className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+                      >
+                        {compReg.status === "IN_PROGRESS"
+                          ? "Resume"
+                          : compReg.status === "COMPLETED"
+                            ? "Completed"
+                            : "Start Session"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
 
       {/* Participant Information & Competition Rules */}
       <div className="mt-6 grid gap-6 lg:grid-cols-12">

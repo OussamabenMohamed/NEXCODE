@@ -4,7 +4,15 @@ import type {
   ProfileUpdatePayload,
   RegisterPayload,
   UserPublic,
+  UserRole,
 } from "@/types/auth";
+import type {
+  CompetitionCreatePayload,
+  CompetitionPublic,
+  CompetitionUpdatePayload,
+  RegistrationAdminItem,
+  RegistrationPublic,
+} from "@/types/competition";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
@@ -28,7 +36,7 @@ function extractErrorMessage(data: unknown, fallback: string): string {
     return detail;
   }
   if (Array.isArray(detail) && detail.length > 0) {
-    const first = detail[0] as { msg?: string; loc?: unknown[] };
+    const first = detail[0] as { msg?: string };
     if (first?.msg) {
       return first.msg;
     }
@@ -105,5 +113,112 @@ export const authApi = {
       token,
       body: JSON.stringify(payload),
     });
+  },
+};
+
+export const competitionsApi = {
+  list(token?: string | null) {
+    return apiRequest<{ items: CompetitionPublic[]; total: number }>("/competitions", {
+      method: "GET",
+      token,
+    });
+  },
+  get(competitionId: string, token?: string | null) {
+    return apiRequest<CompetitionPublic>(`/competitions/${competitionId}`, {
+      method: "GET",
+      token,
+    });
+  },
+  register(competitionId: string, token: string) {
+    return apiRequest<RegistrationPublic>(`/competitions/${competitionId}/register`, {
+      method: "POST",
+      token,
+    });
+  },
+  start(competitionId: string, token: string) {
+    return apiRequest<RegistrationPublic>(`/competitions/${competitionId}/start`, {
+      method: "POST",
+      token,
+    });
+  },
+};
+
+export const adminUsersApi = {
+  list(token: string, params?: { search?: string; role?: UserRole | "" }) {
+    const query = new URLSearchParams();
+    if (params?.search) query.set("search", params.search);
+    if (params?.role) query.set("role", params.role);
+    const qs = query.toString();
+    return apiRequest<{ items: UserPublic[]; total: number }>(
+      `/admin/users${qs ? `?${qs}` : ""}`,
+      { method: "GET", token },
+    );
+  },
+  updateStatus(token: string, userId: string, is_active: boolean) {
+    return apiRequest<UserPublic>(`/admin/users/${userId}/status`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ is_active }),
+    });
+  },
+  updateRole(token: string, userId: string, role: UserRole) {
+    return apiRequest<UserPublic>(`/admin/users/${userId}/role`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ role }),
+    });
+  },
+};
+
+export const adminCompetitionsApi = {
+  list(token: string) {
+    return apiRequest<{ items: CompetitionPublic[]; total: number }>("/admin/competitions", {
+      method: "GET",
+      token,
+    });
+  },
+  create(token: string, payload: CompetitionCreatePayload) {
+    return apiRequest<CompetitionPublic>("/admin/competitions", {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+  update(token: string, competitionId: string, payload: CompetitionUpdatePayload) {
+    return apiRequest<CompetitionPublic>(`/admin/competitions/${competitionId}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+  publish(token: string, competitionId: string) {
+    return apiRequest<CompetitionPublic>(`/admin/competitions/${competitionId}/publish`, {
+      method: "POST",
+      token,
+    });
+  },
+  unpublish(token: string, competitionId: string) {
+    return apiRequest<CompetitionPublic>(`/admin/competitions/${competitionId}/unpublish`, {
+      method: "POST",
+      token,
+    });
+  },
+  start(token: string, competitionId: string) {
+    return apiRequest<CompetitionPublic>(`/admin/competitions/${competitionId}/start`, {
+      method: "POST",
+      token,
+    });
+  },
+  end(token: string, competitionId: string) {
+    return apiRequest<CompetitionPublic>(`/admin/competitions/${competitionId}/end`, {
+      method: "POST",
+      token,
+    });
+  },
+  registrations(token: string, competitionId: string) {
+    return apiRequest<{ items: RegistrationAdminItem[]; total: number }>(
+      `/admin/competitions/${competitionId}/registrations`,
+      { method: "GET", token },
+    );
   },
 };

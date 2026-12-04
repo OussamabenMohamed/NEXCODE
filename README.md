@@ -49,7 +49,7 @@ NEXCODE/
 - [x] **Phase 1**: Workspace inspection, GitHub setup, architecture, MongoDB schema docs, environment template
 - [x] **Phase 2**: Backend foundation (FastAPI, MongoDB, auth, RBAC)
 - [x] **Phase 3**: Frontend foundation (Next.js, design system, auth, participant dashboard)
-- [ ] **Phase 4**: Competition management
+- [x] **Phase 4**: Competition management
 - [ ] **Phase 5**: Problems and persistent timers
 - [ ] **Phase 6**: Dynamic scoring & concurrency guards
 - [ ] **Phase 7**: Isolated code judge (7 languages)

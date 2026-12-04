@@ -26,8 +26,13 @@ export function Navbar() {
     router.push("/login");
   };
 
+  const isStaff = user?.role === "ADMIN" || user?.role === "ORGANIZER";
   const navLinks = user
-    ? [...PUBLIC_LINKS, { href: "/profile", label: "Profile" }]
+    ? [
+        ...PUBLIC_LINKS,
+        { href: "/profile", label: "Profile" },
+        ...(isStaff ? [{ href: "/admin", label: "Admin" }] : []),
+      ]
     : PUBLIC_LINKS;
 
   return (
