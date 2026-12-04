@@ -101,6 +101,20 @@ def get_current_user(auth: AuthContext = Depends(get_auth_context)) -> UserPubli
     return auth.user
 
 
+def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Database = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> UserPublic | None:
+    """Return the authenticated UserPublic when a valid Bearer token is present, else None."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        return None
+    try:
+        return get_auth_context(credentials=credentials, db=db, settings=settings).user
+    except HTTPException:
+        return None
+
+
 def require_roles(*allowed_roles: UserRole) -> Callable[[UserPublic], UserPublic]:
     """Build a dependency enforcing that the current user holds an allowed role."""
     allowed_set = set(allowed_roles)
