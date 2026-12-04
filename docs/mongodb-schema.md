@@ -76,3 +76,10 @@ Immutable operational trail for security and administrative actions.
   - `{ created_at: -1 }`
   - `{ actor_id: 1, created_at: -1 }`
   - `{ target_type: 1, target_id: 1 }`
+
+### 10. `revoked_tokens`
+Stores invalidated JWT IDs (`jti`) on logout until their natural token expiration (TTL-indexed).
+- **Key fields**: `_id`, `jti`, `user_id`, `expires_at`, `revoked_at`
+- **Indexes**:
+  - `{ jti: 1 }` (`unique: true`)
+  - `{ expires_at: 1 }` (`expireAfterSeconds: 0` TTL index)
