@@ -329,3 +329,56 @@ export const integrityApi = {
     return apiRequest<SubmissionDetail & { username: string }>(`/admin/competitions/${competitionId}/submissions/${submissionId}`, { token });
   },
 };
+
+export interface ResultsRow {
+  rank: number;
+  username: string;
+  full_name: string;
+  email: string;
+  university: string;
+  class_name: string;
+  total_score: number;
+  solved_count: number;
+  last_score_at: string | null;
+  problems: { status: "SOLVED" | "EXPIRED" | "UNLOCKED" | "LOCKED"; points: number }[];
+}
+
+export interface CompetitionStats {
+  participants: { registered: number; started: number; finished: number };
+  submissions: { total: number; by_verdict: Record<string, number>; by_language: Record<string, number> };
+  problems: {
+    position: number;
+    title: string;
+    opened: number;
+    attempted: number;
+    solved: number;
+    expired: number;
+    submissions: number;
+    average_points: number;
+    average_solve_seconds: number | null;
+  }[];
+}
+
+export const analyticsApi = {
+  results(token: string, competitionId: string) {
+    return apiRequest<{ competition: { id: string; title: string }; problems: { id: string; title: string; position: number }[]; rows: ResultsRow[] }>(
+      `/admin/competitions/${competitionId}/results`,
+      { token },
+    );
+  },
+  stats(token: string, competitionId: string) {
+    return apiRequest<CompetitionStats>(`/admin/competitions/${competitionId}/stats`, { token });
+  },
+  async downloadCsv(token: string, competitionId: string) {
+    const res = await fetch(`${API_BASE_URL}/admin/competitions/${competitionId}/results.csv`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new ApiError("The CSV couldn't be generated.", res.status);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nexcode-results-${competitionId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+};

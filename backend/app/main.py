@@ -14,6 +14,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.api.admin_competitions import router as admin_competitions_router
 from app.api.admin_problems import router as admin_problems_router
+from app.api.analytics import router as analytics_router
 from app.api.admin_users import router as admin_users_router
 from app.api.auth import router as auth_router
 from app.api.competitions import router as competitions_router
@@ -51,6 +52,10 @@ async def lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application instance."""
     settings = get_settings()
+    if settings.app_env.lower() == "production":
+        problems = settings.production_problems()
+        if problems:
+            raise RuntimeError("Refusing to start NEXCODE in production:\n- " + "\n- ".join(problems))
     app = FastAPI(
         title="NEXCODE API",
         version="0.1.0",
@@ -70,6 +75,17 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
 
+    @app.middleware("http")
+    async def security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-site")
+        if request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
     app.include_router(auth_router)
     app.include_router(admin_users_router)
     app.include_router(competitions_router)
@@ -79,6 +95,7 @@ def create_app() -> FastAPI:
     app.include_router(submissions_router)
     app.include_router(leaderboard_router)
     app.include_router(integrity_router)
+    app.include_router(analytics_router)
 
     @app.get("/api/v1/health", tags=["system"])
     def health_check():
