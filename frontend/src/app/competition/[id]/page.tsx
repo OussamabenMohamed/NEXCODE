@@ -247,7 +247,12 @@ export default function CompetitionWorkspacePage() {
     () => (
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-slate-200 pb-4 dark:border-slate-800">
         <div className="min-w-0">
-          <p className="truncate text-sm text-slate-500 dark:text-slate-400">{comp?.title ?? "Competition"}</p>
+          <p className="truncate text-sm text-slate-500 dark:text-slate-400">
+            {comp?.title ?? "Competition"}
+            <Link href={`/leaderboard/${competitionId}`} className="ml-3 font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+              Leaderboard
+            </Link>
+          </p>
           {ws && ws.total_problems > 0 && <div className="mt-1.5"><Timeline items={ws.timeline} current={problem?.position} /></div>}
         </div>
         {ws && ws.state !== "NOT_STARTED" && (
@@ -277,7 +282,7 @@ export default function CompetitionWorkspacePage() {
         )}
       </div>
     ),
-    [comp?.title, ws, problem?.position, sessionRemaining, sessionUrgent],
+    [comp?.title, ws, problem?.position, sessionRemaining, sessionUrgent, competitionId],
   );
 
   if (loading || !user || (!ws && !error)) {

@@ -19,6 +19,7 @@ from app.api.auth import router as auth_router
 from app.api.competitions import router as competitions_router
 from app.api.submissions import router as submissions_router
 from app.api.workspace import router as workspace_router
+from app.realtime.leaderboard import router as leaderboard_router
 from app.core.config import get_settings
 from app.core.database import close_mongo_client, ensure_indexes, get_database, ping_database
 from app.core.security import limiter
@@ -75,6 +76,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_problems_router)
     app.include_router(workspace_router)
     app.include_router(submissions_router)
+    app.include_router(leaderboard_router)
 
     @app.get("/api/v1/health", tags=["system"])
     def health_check():

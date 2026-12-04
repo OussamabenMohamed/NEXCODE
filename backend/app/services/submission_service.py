@@ -22,7 +22,6 @@ from pymongo import DESCENDING, ReturnDocument
 from pymongo.database import Database
 
 from app.core.config import get_settings
-from app.core.events import publish_score_change
 from app.core.security import utc_now
 from app.models.problem import WorkspaceState
 from app.models.submission import (
@@ -214,8 +213,6 @@ def process_submission(db: Database, submission_id: Any, judge: JudgeClient) -> 
     final = db["submissions"].find_one_and_update(
         {"_id": sub["_id"]}, {"$set": update}, return_document=ReturnDocument.AFTER
     )
-    if update["status"] == SubmissionStatus.ACCEPTED.value:
-        publish_score_change(sub["competition_id"])
     return final
 
 
