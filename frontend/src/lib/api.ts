@@ -14,6 +14,7 @@ import type {
   RegistrationPublic,
 } from "@/types/competition";
 import type { ProblemAdmin, ProblemFields, WorkspaceResponse } from "@/types/problem";
+import type { SubmissionDetail, SubmissionPublic } from "@/types/submission";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
@@ -265,5 +266,28 @@ export const adminProblemsApi = {
       `/admin/competitions/${competitionId}/problems/order`,
       { method: "PUT", token, body: JSON.stringify({ problem_ids: problemIds }) },
     );
+  },
+};
+
+export const submissionsApi = {
+  submit(token: string, competitionId: string, payload: { problem_id: string; language: string; source_code: string }) {
+    return apiRequest<SubmissionPublic>(`/competitions/${competitionId}/submissions`, {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+  list(token: string, competitionId: string, problemId?: string) {
+    const qs = problemId ? `?problem_id=${encodeURIComponent(problemId)}` : "";
+    return apiRequest<{ items: SubmissionPublic[]; total: number }>(`/competitions/${competitionId}/submissions${qs}`, {
+      method: "GET",
+      token,
+    });
+  },
+  get(token: string, competitionId: string, submissionId: string) {
+    return apiRequest<SubmissionDetail>(`/competitions/${competitionId}/submissions/${submissionId}`, {
+      method: "GET",
+      token,
+    });
   },
 };

@@ -35,11 +35,12 @@ class Settings(BaseSettings):
     rate_limit_submit: str = "15/minute"
     max_submission_bytes: int = 65536
 
-    judge_provider: str = "judge0"
-    judge_api_url: str = "http://localhost:2358"
+    judge_provider: str = "nexjudge"  # nexjudge | judge0
+    judge_api_url: str = "http://localhost:8080"
     judge_auth_token: str = ""
-    judge_timeout_seconds: int = 10
+    judge_timeout_seconds: int = 120  # whole submission (all tests)
     judge_poll_interval_ms: int = 250
+    judge_recover_on_startup: bool = True
 
     model_config = SettingsConfigDict(
         env_file=str(ROOT_DIR / ".env"),

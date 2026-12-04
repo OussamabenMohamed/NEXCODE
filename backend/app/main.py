@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, status
@@ -15,10 +17,22 @@ from app.api.admin_problems import router as admin_problems_router
 from app.api.admin_users import router as admin_users_router
 from app.api.auth import router as auth_router
 from app.api.competitions import router as competitions_router
+from app.api.submissions import router as submissions_router
 from app.api.workspace import router as workspace_router
 from app.core.config import get_settings
 from app.core.database import close_mongo_client, ensure_indexes, get_database, ping_database
 from app.core.security import limiter
+
+
+def _recover_submissions(db) -> None:
+    """Finish submissions interrupted by a restart (never blocks startup)."""
+    from app.services.judge_client import get_judge_client
+    from app.services.submission_service import recover_stuck_submissions
+
+    try:
+        recover_stuck_submissions(db, get_judge_client())
+    except Exception:  # pragma: no cover - logged, retried on next restart
+        logging.getLogger(__name__).exception("submission recovery failed")
 
 
 @asynccontextmanager
@@ -26,6 +40,8 @@ async def lifespan(_app: FastAPI):
     """Initialize database indexes on startup and release client on shutdown."""
     db = get_database()
     ensure_indexes(db)
+    if get_settings().judge_recover_on_startup:
+        threading.Thread(target=_recover_submissions, args=(db,), daemon=True, name="judge-recovery").start()
     yield
     close_mongo_client()
 
@@ -58,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_competitions_router)
     app.include_router(admin_problems_router)
     app.include_router(workspace_router)
+    app.include_router(submissions_router)
 
     @app.get("/api/v1/health", tags=["system"])
     def health_check():

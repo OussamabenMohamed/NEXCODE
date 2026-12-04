@@ -3,15 +3,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { CheckCircle2, Clock, Lock, Send, Trophy, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, History, Lock, Send, Trophy } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
 import { CodeEditor } from "@/components/code-editor";
 import { PointsMeter } from "@/components/points-meter";
-import { ApiError, competitionsApi, workspaceApi } from "@/lib/api";
+import { VerdictPanel } from "@/components/verdict";
+import { ApiError, competitionsApi, submissionsApi, workspaceApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { LANGUAGES, LANGUAGE_BY_ID, type LanguageId } from "@/lib/languages";
 import type { CompetitionPublic } from "@/types/competition";
 import type { TimelineItem, WorkspaceResponse } from "@/types/problem";
+import { IN_FLIGHT, type SubmissionPublic } from "@/types/submission";
 
 const RESYNC_MS = 30_000;
 
@@ -105,6 +107,10 @@ export default function CompetitionWorkspacePage() {
   const [language, setLanguage] = useState<LanguageId>("python");
   const [code, setCode] = useState("");
   const refreshing = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [lastSub, setLastSub] = useState<SubmissionPublic | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [celebrate, setCelebrate] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!token || refreshing.current) return;
@@ -168,6 +174,60 @@ export default function CompetitionWorkspacePage() {
     setCode(next);
     if (draftKey) writeDraft(draftKey, next);
   };
+
+  const pollSubmission = useCallback(
+    async (id: string) => {
+      if (!token) return;
+      for (let attempt = 0; attempt < 240; attempt++) {
+        await new Promise((r) => window.setTimeout(r, attempt < 10 ? 500 : 1500));
+        try {
+          const sub = await submissionsApi.get(token, competitionId, id);
+          setLastSub(sub);
+          if (!IN_FLIGHT.includes(sub.status)) {
+            if (sub.status === "ACCEPTED") {
+              setCelebrate(
+                sub.points_awarded > 0
+                  ? `Accepted! +${sub.points_awarded} points. The next problem is unlocked.`
+                  : "Accepted! No points this time, but the next problem is unlocked.",
+              );
+              window.setTimeout(() => setCelebrate(null), 6000);
+              await refresh();
+            }
+            return;
+          }
+        } catch {
+          /* transient network error: keep polling */
+        }
+      }
+    },
+    [token, competitionId, refresh],
+  );
+
+  const submit = async () => {
+    if (!token || !problem || submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const sub = await submissionsApi.submit(token, competitionId, {
+        problem_id: problem.id,
+        language,
+        source_code: code,
+      });
+      setLastSub(sub);
+      await pollSubmission(sub.id);
+    } catch (err) {
+      setSubmitError(err instanceof ApiError ? err.message : "Your code couldn't be sent. Check your connection and try again.");
+      if (err instanceof ApiError && err.status === 409) await refresh();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Results belong to one problem: clear them when the problem changes.
+  useEffect(() => {
+    setLastSub((prev) => (prev && problem && prev.problem_id !== problem.id && !IN_FLIGHT.includes(prev.status) ? null : prev));
+    setSubmitError(null);
+  }, [problem?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startSession = async () => {
     if (!token) return;
@@ -304,6 +364,12 @@ export default function CompetitionWorkspacePage() {
   return (
     <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
       {header}
+      {celebrate && (
+        <p role="status" className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+          <CheckCircle2 className="h-4 w-4" aria-hidden />
+          {celebrate}
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
           {error} Retrying automatically.
@@ -384,24 +450,33 @@ export default function CompetitionWorkspacePage() {
               </label>
               <button
                 type="button"
-                disabled
-                title="Submissions open once the judge is connected (Phase 7)."
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={submit}
+                disabled={submitting || !code.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden />
-                Submit
+                {submitting ? "Judging…" : "Submit"}
               </button>
             </div>
             <div className="h-[440px] lg:h-auto lg:flex-1">
               <CodeEditor language={LANGUAGE_BY_ID[language].monaco} value={code} onChange={onCodeChange} />
             </div>
+            {(lastSub || submitError) && (
+              <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+                {submitError ? (
+                  <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{submitError}</p>
+                ) : lastSub ? (
+                  <VerdictPanel sub={lastSub} />
+                ) : null}
+              </div>
+            )}
             <div className="flex items-center gap-2 border-t border-slate-200 px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
               Your code is saved in this browser as you type.
-              <span className="ml-auto inline-flex items-center gap-1">
-                <XCircle className="h-3.5 w-3.5" aria-hidden />
-                Judging is not connected yet
-              </span>
+              <Link href={`/competition/${competitionId}/submissions`} className="ml-auto inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+                <History className="h-3.5 w-3.5" aria-hidden />
+                My submissions
+              </Link>
             </div>
           </div>
         </div>
