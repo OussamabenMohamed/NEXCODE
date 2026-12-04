@@ -43,6 +43,18 @@ NEXCODE/
 - [System Architecture](docs/architecture.md)
 - [MongoDB Schema & Indexing](docs/mongodb-schema.md)
 - [Ubuntu 24.04 Setup Guide](docs/ubuntu-setup.md)
+- [REST API](docs/api.md)
+
+## Running the Tests
+
+```bash
+cd backend && python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest -q                          # real MongoDB if reachable, else in-memory mongomock
+NEXCODE_TEST_BACKEND=mongo python -m pytest  # require real MongoDB (recommended before a contest)
+
+cd ../frontend && npm ci && npm run typecheck && npm run lint && npm run build
+```
 
 ## Development Roadmap Status
 
@@ -50,8 +62,8 @@ NEXCODE/
 - [x] **Phase 2**: Backend foundation (FastAPI, MongoDB, auth, RBAC)
 - [x] **Phase 3**: Frontend foundation (Next.js, design system, auth, participant dashboard)
 - [x] **Phase 4**: Competition management
-- [ ] **Phase 5**: Problems and persistent timers
-- [ ] **Phase 6**: Dynamic scoring & concurrency guards
+- [x] **Phase 5**: Problems and persistent timers (admin problem editor, ordered workspace, 5-minute timers)
+- [x] **Phase 6**: Dynamic scoring & concurrency guards (exactly-once awards, tie-break ranking)
 - [ ] **Phase 7**: Isolated code judge (7 languages)
 - [ ] **Phase 8**: Live leaderboard (WebSockets + polling fallback)
 - [ ] **Phase 9**: Anti-cheat monitoring & audit logs

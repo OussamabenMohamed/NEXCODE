@@ -13,6 +13,7 @@ import type {
   RegistrationAdminItem,
   RegistrationPublic,
 } from "@/types/competition";
+import type { ProblemAdmin, ProblemFields, WorkspaceResponse } from "@/types/problem";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
@@ -219,6 +220,50 @@ export const adminCompetitionsApi = {
     return apiRequest<{ items: RegistrationAdminItem[]; total: number }>(
       `/admin/competitions/${competitionId}/registrations`,
       { method: "GET", token },
+    );
+  },
+};
+
+export const workspaceApi = {
+  get(competitionId: string, token: string) {
+    return apiRequest<WorkspaceResponse>(`/competitions/${competitionId}/workspace`, {
+      method: "GET",
+      token,
+    });
+  },
+};
+
+export const adminProblemsApi = {
+  list(token: string, competitionId: string) {
+    return apiRequest<{ items: ProblemAdmin[]; total: number }>(
+      `/admin/competitions/${competitionId}/problems`,
+      { method: "GET", token },
+    );
+  },
+  create(token: string, competitionId: string, payload: ProblemFields) {
+    return apiRequest<ProblemAdmin>(`/admin/competitions/${competitionId}/problems`, {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+  update(token: string, competitionId: string, problemId: string, payload: Partial<ProblemFields>) {
+    return apiRequest<ProblemAdmin>(`/admin/competitions/${competitionId}/problems/${problemId}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+  remove(token: string, competitionId: string, problemId: string) {
+    return apiRequest<void>(`/admin/competitions/${competitionId}/problems/${problemId}`, {
+      method: "DELETE",
+      token,
+    });
+  },
+  reorder(token: string, competitionId: string, problemIds: string[]) {
+    return apiRequest<{ items: ProblemAdmin[]; total: number }>(
+      `/admin/competitions/${competitionId}/problems/order`,
+      { method: "PUT", token, body: JSON.stringify({ problem_ids: problemIds }) },
     );
   },
 };

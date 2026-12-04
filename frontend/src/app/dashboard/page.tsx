@@ -120,11 +120,8 @@ export default function DashboardPage() {
     setError(null);
     setNotice(null);
     try {
-      const reg = await competitionsApi.start(comp.id, token);
-      await loadCompetitions();
-      setNotice(
-        `Your 90-minute timer is active (${formatClock(reg.remaining_seconds ?? comp.duration_minutes * 60)} remaining). Problem workspace opens in Phase 5.`,
-      );
+      await competitionsApi.start(comp.id, token);
+      router.push(`/competition/${comp.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to start competition.");
     } finally {
