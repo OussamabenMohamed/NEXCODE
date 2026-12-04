@@ -7,9 +7,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
+from app.api.admin_users import router as admin_users_router
+from app.api.auth import router as auth_router
 from app.core.config import get_settings
 from app.core.database import close_mongo_client, ensure_indexes, get_database, ping_database
+from app.core.security import limiter
 
 
 @asynccontextmanager
@@ -31,6 +36,10 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    limiter.enabled = settings.rate_limit_enabled
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -38,6 +47,9 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+    app.include_router(auth_router)
+    app.include_router(admin_users_router)
 
     @app.get("/api/v1/health", tags=["system"])
     def health_check():

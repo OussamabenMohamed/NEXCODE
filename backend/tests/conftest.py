@@ -7,9 +7,10 @@ from fastapi.testclient import TestClient
 
 os.environ.setdefault("MONGODB_DB_NAME", "nexcode_test")
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-not-for-production-use-64-chars-long-0123456789")
+os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
 
 from app.core.config import get_settings
-from app.core.database import close_mongo_client, ensure_indexes, get_database, get_mongo_client
+from app.core.database import COLLECTIONS, close_mongo_client, ensure_indexes, get_database, get_mongo_client
 from app.main import create_app
 
 
@@ -29,9 +30,11 @@ def test_db_lifecycle():
 
 @pytest.fixture()
 def db():
-    """Provide an active handle to the isolated test database."""
+    """Provide an active, clean handle to the isolated test database."""
     settings = get_settings()
     database = get_database(settings)
+    for name in COLLECTIONS:
+        database[name].delete_many({})
     ensure_indexes(database)
     return database
 

@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 120
     password_min_length: int = 8
 
+    rate_limit_enabled: bool = True
     rate_limit_auth: str = "10/minute"
     rate_limit_submit: str = "15/minute"
     max_submission_bytes: int = 65536

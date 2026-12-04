@@ -47,7 +47,7 @@ NEXCODE/
 ## Development Roadmap Status
 
 - [x] **Phase 1**: Workspace inspection, GitHub setup, architecture, MongoDB schema docs, environment template
-- [ ] **Phase 2**: Backend foundation (FastAPI, MongoDB, auth, RBAC)
+- [x] **Phase 2**: Backend foundation (FastAPI, MongoDB, auth, RBAC)
 - [ ] **Phase 3**: Frontend foundation (Next.js, design system, auth, participant dashboard)
 - [ ] **Phase 4**: Competition management
 - [ ] **Phase 5**: Problems and persistent timers
