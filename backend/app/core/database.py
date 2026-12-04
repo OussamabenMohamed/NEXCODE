@@ -20,6 +20,7 @@ COLLECTIONS = (
     "anti_cheat_events",
     "audit_logs",
     "revoked_tokens",
+    "participant_devices",
 )
 
 _client: Optional[MongoClient] = None
@@ -140,6 +141,14 @@ def ensure_indexes(db: Database) -> dict[str, list[str]]:
             IndexModel(
                 [("competition_id", ASCENDING), ("review_status", ASCENDING), ("severity", ASCENDING)],
                 name="idx_anticheat_comp_review_sev",
+            ),
+            IndexModel([("competition_id", ASCENDING), ("type", ASCENDING)], name="idx_anticheat_comp_type"),
+        ],
+        "participant_devices": [
+            IndexModel(
+                [("competition_id", ASCENDING), ("device_id", ASCENDING), ("user_id", ASCENDING)],
+                unique=True,
+                name="uniq_devices_comp_device_user",
             ),
         ],
         "audit_logs": [

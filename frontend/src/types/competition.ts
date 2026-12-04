@@ -34,6 +34,7 @@ export interface CompetitionPublic {
   is_published: boolean;
   registration_count: number;
   my_registration?: RegistrationPublic | null;
+  integrity?: IntegritySettings;
   created_at: string;
   updated_at: string;
 }
@@ -55,4 +56,9 @@ export interface CompetitionUpdatePayload {
   start_time?: string;
   duration_minutes?: number;
   problem_duration_seconds?: number;
+}
+
+export interface IntegritySettings {
+  block_external_paste: boolean;
+  require_fullscreen: boolean;
 }

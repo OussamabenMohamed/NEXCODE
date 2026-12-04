@@ -213,6 +213,13 @@ def process_submission(db: Database, submission_id: Any, judge: JudgeClient) -> 
     final = db["submissions"].find_one_and_update(
         {"_id": sub["_id"]}, {"$set": update}, return_document=ReturnDocument.AFTER
     )
+    if final is not None and final["status"] != SubmissionStatus.SYSTEM_ERROR.value:
+        try:
+            from app.services.integrity_service import after_judged
+
+            after_judged(db, final)
+        except Exception:  # anti-cheat must never break judging
+            logger.exception("integrity detectors failed for %s", submission_id)
     return final
 
 

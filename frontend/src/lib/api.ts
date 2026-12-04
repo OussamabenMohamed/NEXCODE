@@ -15,17 +15,21 @@ import type {
 } from "@/types/competition";
 import type { ProblemAdmin, ProblemFields, WorkspaceResponse } from "@/types/problem";
 import type { SubmissionDetail, SubmissionPublic } from "@/types/submission";
+import type { IntegrityEvent, ParticipantRisk, ReviewStatus } from "@/types/integrity";
+import type { IntegritySettings } from "@/types/competition";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
 export class ApiError extends Error {
   status: number;
+  detail: unknown;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, detail: unknown = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -36,6 +40,9 @@ function extractErrorMessage(data: unknown, fallback: string): string {
   const detail = (data as { detail?: unknown }).detail;
   if (typeof detail === "string") {
     return detail;
+  }
+  if (detail && typeof detail === "object" && typeof (detail as { message?: unknown }).message === "string") {
+    return (detail as { message: string }).message;
   }
   if (Array.isArray(detail) && detail.length > 0) {
     const first = detail[0] as { msg?: string };
@@ -74,6 +81,7 @@ export async function apiRequest<T>(
     throw new ApiError(
       extractErrorMessage(payload, `Request failed with status ${response.status}`),
       response.status,
+      payload && typeof payload === "object" ? (payload as { detail?: unknown }).detail : null,
     );
   }
 
@@ -289,5 +297,35 @@ export const submissionsApi = {
       method: "GET",
       token,
     });
+  },
+};
+
+export const integrityApi = {
+  summary(token: string, competitionId: string) {
+    return apiRequest<{ items: ParticipantRisk[]; total: number }>(`/admin/competitions/${competitionId}/integrity`, { token });
+  },
+  events(token: string, competitionId: string, userId?: string) {
+    const qs = userId ? `?user_id=${encodeURIComponent(userId)}` : "";
+    return apiRequest<{ items: IntegrityEvent[]; total: number }>(`/admin/competitions/${competitionId}/integrity/events${qs}`, { token });
+  },
+  review(token: string, eventId: string, review_status: ReviewStatus, review_notes: string) {
+    return apiRequest<IntegrityEvent>(`/admin/integrity-events/${eventId}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ review_status, review_notes }),
+    });
+  },
+  getSettings(token: string, competitionId: string) {
+    return apiRequest<IntegritySettings>(`/admin/competitions/${competitionId}/integrity/settings`, { token });
+  },
+  saveSettings(token: string, competitionId: string, settings: IntegritySettings) {
+    return apiRequest<IntegritySettings>(`/admin/competitions/${competitionId}/integrity/settings`, {
+      method: "PUT",
+      token,
+      body: JSON.stringify(settings),
+    });
+  },
+  submission(token: string, competitionId: string, submissionId: string) {
+    return apiRequest<SubmissionDetail & { username: string }>(`/admin/competitions/${competitionId}/submissions/${submissionId}`, { token });
   },
 };

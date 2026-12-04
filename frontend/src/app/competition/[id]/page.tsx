@@ -3,13 +3,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { CheckCircle2, Clock, History, Lock, Send, Trophy } from "lucide-react";
+import { CheckCircle2, Clock, Eraser, History, Lock, Maximize, Send, ShieldCheck, Trophy } from "lucide-react";
+import type { OnMount } from "@monaco-editor/react";
 import { Badge, Card } from "@/components/ui";
 import { CodeEditor } from "@/components/code-editor";
 import { PointsMeter } from "@/components/points-meter";
 import { VerdictPanel } from "@/components/verdict";
 import { ApiError, competitionsApi, submissionsApi, workspaceApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useIntegrityMonitor } from "@/hooks/use-integrity-monitor";
+import { findHiddenCharacters, type HiddenCharacter, removeHiddenCharacters } from "@/lib/hidden-characters";
 import { LANGUAGES, LANGUAGE_BY_ID, type LanguageId } from "@/lib/languages";
 import type { CompetitionPublic } from "@/types/competition";
 import type { TimelineItem, WorkspaceResponse } from "@/types/problem";
@@ -111,6 +114,13 @@ export default function CompetitionWorkspacePage() {
   const [lastSub, setLastSub] = useState<SubmissionPublic | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState<string | null>(null);
+  const [hiddenChars, setHiddenChars] = useState<HiddenCharacter[] | null>(null);
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(true);
+  const internalClipboard = useRef("");
+  const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
+  const decorationIds = useRef<string[]>([]);
 
   const refresh = useCallback(async () => {
     if (!token || refreshing.current) return;
@@ -149,6 +159,54 @@ export default function CompetitionWorkspacePage() {
 
   const serverNow = now + clockOffsetMs;
   const problem = ws?.problem ?? null;
+  const integrity = comp?.integrity ?? { block_external_paste: false, require_fullscreen: false };
+  const integrityRef = useRef(integrity);
+  integrityRef.current = integrity;
+  const { report } = useIntegrityMonitor({
+    competitionId,
+    token,
+    problemId: problem?.id,
+    active: ws?.state === "ACTIVE",
+  });
+
+  useEffect(() => {
+    const sync = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    sync();
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+
+  const onEditorMount: OnMount = (editor, monaco) => {
+    editorRef.current = editor;
+    monacoRef.current = monaco;
+    const node = editor.getDomNode();
+    const remember = () => {
+      const model = editor.getModel();
+      const sel = editor.getSelection();
+      if (!model || !sel) return;
+      internalClipboard.current = sel.isEmpty()
+        ? model.getLineContent(sel.startLineNumber) + "\n"
+        : model.getValueInRange(sel);
+    };
+    node?.addEventListener("copy", remember, true);
+    node?.addEventListener("cut", remember, true);
+    editor.onDidPaste((e) => {
+      const model = editor.getModel();
+      if (!model) return;
+      const text = model.getValueInRange(e.range);
+      const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+      // Copying and pasting your own code inside the editor is normal and is never reported.
+      if (norm(text).length < 10 || norm(text) === norm(internalClipboard.current)) return;
+      if (integrityRef.current.block_external_paste) {
+        editor.trigger("integrity", "undo", null);
+        setPasteNotice("Pasting from outside the editor is turned off for this competition. Type your code here instead.");
+        window.setTimeout(() => setPasteNotice(null), 6000);
+        report({ type: "EXTERNAL_PASTE_BLOCKED", chars: text.length });
+      } else {
+        report({ type: "EXTERNAL_PASTE", chars: text.length });
+      }
+    });
+  };
   const windowSeconds = comp?.problem_duration_seconds ?? 300;
   const elapsed = ws?.problem_opened_at ? (serverNow - Date.parse(ws.problem_opened_at)) / 1000 : 0;
   const problemRemaining = ws?.problem_expires_at ? (Date.parse(ws.problem_expires_at) - serverNow) / 1000 : 0;
@@ -169,6 +227,21 @@ export default function CompetitionWorkspacePage() {
     if (!draftKey) return;
     setCode(readDraft(draftKey) ?? LANGUAGE_BY_ID[language].template);
   }, [draftKey, language]);
+
+  // Mark every hidden character in red so participants can see exactly what to retype.
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco) return;
+    const marks = findHiddenCharacters(code).map((h) => ({
+      range: new monaco.Range(h.line, h.column, h.line, h.column + 1),
+      options: {
+        inlineClassName: "nexcode-hidden-char",
+        hoverMessage: { value: `Invisible character ${h.code}. These usually come from AI chat tools or web pages and are not allowed. Retype this spot.` },
+      },
+    }));
+    decorationIds.current = editor.deltaDecorations(decorationIds.current, marks);
+  }, [code]);
 
   const onCodeChange = (next: string) => {
     setCode(next);
@@ -207,6 +280,7 @@ export default function CompetitionWorkspacePage() {
     if (!token || !problem || submitting) return;
     setSubmitting(true);
     setSubmitError(null);
+    setHiddenChars(null);
     try {
       const sub = await submissionsApi.submit(token, competitionId, {
         problem_id: problem.id,
@@ -217,6 +291,8 @@ export default function CompetitionWorkspacePage() {
       await pollSubmission(sub.id);
     } catch (err) {
       setSubmitError(err instanceof ApiError ? err.message : "Your code couldn't be sent. Check your connection and try again.");
+      const detail = err instanceof ApiError ? (err.detail as { code?: string; hidden_characters?: HiddenCharacter[] } | null) : null;
+      if (detail?.code === "HIDDEN_CHARACTERS") setHiddenChars(detail.hidden_characters ?? []);
       if (err instanceof ApiError && err.status === 409) await refresh();
     } finally {
       setSubmitting(false);
@@ -369,6 +445,25 @@ export default function CompetitionWorkspacePage() {
   return (
     <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
       {header}
+      {integrity.require_fullscreen && !isFullscreen && (
+        <div role="dialog" aria-modal="true" aria-labelledby="fs-title" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-6 backdrop-blur-sm">
+          <div className="max-w-md rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-slate-900">
+            <Maximize className="mx-auto h-8 w-8 text-indigo-500" aria-hidden />
+            <h2 id="fs-title" className="mt-3 text-lg font-bold text-slate-900 dark:text-white">This competition runs in full screen</h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+              Your timers keep running. Leaving full screen is shared with the organizers.
+            </p>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => void document.documentElement.requestFullscreen().catch(() => undefined)}
+              className="mt-5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+            >
+              Enter full screen
+            </button>
+          </div>
+        </div>
+      )}
       {celebrate && (
         <p role="status" className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
           <CheckCircle2 className="h-4 w-4" aria-hidden />
@@ -464,20 +559,52 @@ export default function CompetitionWorkspacePage() {
               </button>
             </div>
             <div className="h-[440px] lg:h-auto lg:flex-1">
-              <CodeEditor language={LANGUAGE_BY_ID[language].monaco} value={code} onChange={onCodeChange} />
+              <CodeEditor
+                language={LANGUAGE_BY_ID[language].monaco}
+                value={code}
+                onChange={onCodeChange}
+                onMount={onEditorMount}
+              />
             </div>
             {(lastSub || submitError) && (
               <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
                 {submitError ? (
-                  <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{submitError}</p>
+                  <div className="space-y-2">
+                    <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{submitError}</p>
+                    {hiddenChars && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onCodeChange(removeHiddenCharacters(code));
+                          setHiddenChars(null);
+                          setSubmitError(null);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        <Eraser className="h-3.5 w-3.5" aria-hidden />
+                        Remove hidden characters
+                      </button>
+                    )}
+                  </div>
                 ) : lastSub ? (
                   <VerdictPanel sub={lastSub} />
                 ) : null}
               </div>
             )}
-            <div className="flex items-center gap-2 border-t border-slate-200 px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-              Your code is saved in this browser as you type.
+            {pasteNotice && (
+              <p role="alert" className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                {pasteNotice}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200 px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                Saved in this browser as you type.
+              </span>
+              <span className="inline-flex items-center gap-1.5" title="Organizers review these signals; nothing is decided automatically.">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+                Tab switches and outside pastes are shared with organizers.
+              </span>
               <Link href={`/competition/${competitionId}/submissions`} className="ml-auto inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline dark:text-indigo-400">
                 <History className="h-3.5 w-3.5" aria-hidden />
                 My submissions

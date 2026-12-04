@@ -17,6 +17,7 @@ from app.api.admin_problems import router as admin_problems_router
 from app.api.admin_users import router as admin_users_router
 from app.api.auth import router as auth_router
 from app.api.competitions import router as competitions_router
+from app.api.integrity import router as integrity_router
 from app.api.submissions import router as submissions_router
 from app.api.workspace import router as workspace_router
 from app.realtime.leaderboard import router as leaderboard_router
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(workspace_router)
     app.include_router(submissions_router)
     app.include_router(leaderboard_router)
+    app.include_router(integrity_router)
 
     @app.get("/api/v1/health", tags=["system"])
     def health_check():
