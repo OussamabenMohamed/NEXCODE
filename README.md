@@ -11,14 +11,16 @@ NEXCODE is an individual, beginner-friendly university coding competition platfo
   - First-open timestamps are persisted in MongoDB on the server so refreshing, logging out, or reconnecting never resets the timer.
   - Only the first `ACCEPTED` submission awards points; once the 5-minute window expires, available points become `0` and the next problem unlocks.
 - **Real-time leaderboard**: Powered by WebSockets with a polling fallback and deterministic tie-breaking (earlier achievement of final score ranks higher).
-- **Human-reviewed anti-cheat signals**: Tab visibility, focus loss, fullscreen exits, paste events, submission anomalies, and code similarity are logged for organizer review — never for automated disqualification.
+- **Isolated judge (NEXJUDGE)**: participant code runs in a separate, locked-down container under a throwaway user ID with CPU, memory, process and output limits, and no network. Hidden tests never reach participants.
+- **AI watermark blocking**: code containing invisible Unicode characters (typical of text copied from AI chat tools) is refused with the exact line and column, highlighted in the editor, and fixable in one click.
+- **Human-reviewed anti-cheat signals**: Tab switches, focus loss, fullscreen exits, pastes from outside the editor, code similarity (MOSS-style fingerprints), unusually fast solves, and shared browsers are logged for organizer review — never for automated disqualification.
 
 ## Technology Stack
 
 - **Frontend**: Next.js, React, TypeScript, Tailwind CSS, Monaco Editor, Recharts, WebSockets
 - **Backend**: Python 3.12, FastAPI, Pydantic, PyMongo, JWT + RBAC (`ADMIN`, `ORGANIZER`, `PARTICIPANT`)
 - **Database**: MongoDB with unique/compound indexes and atomic updates
-- **Judge**: Isolated Docker-based execution (Judge0 CE / sandboxed language containers)
+- **Judge**: NEXJUDGE (own sandbox service, `judge/`) or a self-hosted Judge0 CE through an adapter
 
 ## Project Structure
 
@@ -27,15 +29,15 @@ NEXCODE/
 ├── .env.example
 ├── .gitignore
 ├── README.md
-├── docs/
-│   ├── architecture.md
-│   ├── mongodb-schema.md
-│   └── ubuntu-setup.md
+├── docker-compose.yml       # whole stack: mongo + judge + backend + frontend
+├── .github/workflows/ci.yml # tests on every push (real MongoDB, judge in Docker)
+├── docs/                    # architecture, schema, API, setup, deployment, security
 ├── scripts/
+│   ├── e2e_smoke.py         # full-stack test: 7 languages through the real judge
 │   └── verify_phase1.sh
-├── backend/       # Phase 2+ (FastAPI + PyMongo)
-├── frontend/      # Phase 3+ (Next.js + TypeScript + Tailwind)
-└── judge/         # Phase 7+ (Isolated Docker judge & 7-language tests)
+├── backend/                 # FastAPI + PyMongo (API, scoring, leaderboard, anti-cheat)
+├── frontend/                # Next.js + TypeScript + Tailwind + Monaco + Recharts
+└── judge/                   # NEXJUDGE sandbox service + 7-language tests
 ```
 
 ## Documentation
@@ -44,6 +46,18 @@ NEXCODE/
 - [MongoDB Schema & Indexing](docs/mongodb-schema.md)
 - [Ubuntu 24.04 Setup Guide](docs/ubuntu-setup.md)
 - [REST API](docs/api.md)
+- [Deployment Guide (free options)](docs/deployment.md)
+- [Security Review](docs/security.md)
+
+## Quick Start (Docker)
+
+```bash
+cp .env.example .env        # then replace every CHANGE_ME value
+docker compose up -d --build
+docker compose exec backend python -m app.scripts.create_admin \
+  --email you@univ.edu --username admin --full-name "Your Name"
+# open http://localhost:3000
+```
 
 ## Running the Tests
 
@@ -53,7 +67,11 @@ pip install -r requirements.txt
 python -m pytest -q                          # real MongoDB if reachable, else in-memory mongomock
 NEXCODE_TEST_BACKEND=mongo python -m pytest  # require real MongoDB (recommended before a contest)
 
+cd ../judge && pip install -r requirements.txt && sudo -E python -m pytest -q   # root enables uid isolation tests
 cd ../frontend && npm ci && npm run typecheck && npm run lint && npm run build
+
+# Against a running stack:
+NEXCODE_ORG_USER=admin NEXCODE_ORG_PASS='...' python3 scripts/e2e_smoke.py
 ```
 
 ## Development Roadmap Status
@@ -64,7 +82,7 @@ cd ../frontend && npm ci && npm run typecheck && npm run lint && npm run build
 - [x] **Phase 4**: Competition management
 - [x] **Phase 5**: Problems and persistent timers (admin problem editor, ordered workspace, 5-minute timers)
 - [x] **Phase 6**: Dynamic scoring & concurrency guards (exactly-once awards, tie-break ranking)
-- [ ] **Phase 7**: Isolated code judge (7 languages)
-- [ ] **Phase 8**: Live leaderboard (WebSockets + polling fallback)
-- [ ] **Phase 9**: Anti-cheat monitoring & audit logs
-- [ ] **Phase 10**: End-to-end tests, security/performance review, deployment guide
+- [x] **Phase 7**: Isolated code judge (7 languages, every verdict tested) + Submit UI
+- [x] **Phase 8**: Live leaderboard (WebSockets + polling fallback)
+- [x] **Phase 9**: Anti-cheat signals, AI watermark blocking, organizer review
+- [x] **Phase 10**: Analytics & CSV, Docker Compose, CI, E2E smoke test, security review, deployment guide

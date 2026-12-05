@@ -68,7 +68,7 @@ LANGUAGES: dict[str, Language] = {
         name="Java (OpenJDK)",
         source_file="Main.java",
         compile_cmd=["javac", "-J-Xmx512m", "-encoding", "UTF-8", "Main.java"],
-        run_cmd=["java", "-Xmx{mem_mb}m", "-Xss64m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "Main"],
+        run_cmd=["java", "-Xmx{mem_mb}m", "-Xss64m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:-UsePerfData", "Main"],
         limit_address_space=False,
         max_processes=256,
         version_cmd=["java", "-version"],

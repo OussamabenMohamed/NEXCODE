@@ -1,0 +1,72 @@
+# NEXCODE full stack:  cp .env.example .env  (fill in secrets)  &&  docker compose up -d --build
+#
+# Networks
+#   public    frontend + backend ports exposed to the host
+#   data      backend <-> MongoDB          (internal: no internet, judge can't reach it)
+#   sandbox   backend <-> judge            (internal: participant code has no internet)
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?set MONGO_ROOT_USERNAME in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env}
+    volumes:
+      - mongo-data:/data/db
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  judge:
+    build: ./judge
+    restart: unless-stopped
+    environment:
+      JUDGE_AUTH_TOKEN: ${JUDGE_AUTH_TOKEN:?set JUDGE_AUTH_TOKEN in .env}
+      JUDGE_WORKERS: ${JUDGE_WORKERS:-4}
+    networks: [sandbox]
+    read_only: true
+    tmpfs:
+      - /sandbox:rw,exec,nosuid,size=1g,mode=711
+      - /tmp:rw,nosuid,size=256m
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, KILL, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 1024
+    mem_limit: 3g
+    cpus: ${JUDGE_CPUS:-2}
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongo:27017/?authSource=admin
+      JUDGE_API_URL: http://judge:8080
+    depends_on:
+      mongo: { condition: service_healthy }
+      judge: { condition: service_started }
+    networks: [public, data, sandbox]
+    ports: ["${BACKEND_PORT:-8000}:8000"]
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
+        NEXT_PUBLIC_WS_BASE_URL: ${NEXT_PUBLIC_WS_BASE_URL:-ws://localhost:8000/ws}
+    restart: unless-stopped
+    depends_on: [backend]
+    networks: [public]
+    ports: ["${FRONTEND_PORT:-3000}:3000"]
+
+networks:
+  public: {}
+  data: { internal: true }
+  sandbox: { internal: true }
+
+volumes:
+  mongo-data: {}
