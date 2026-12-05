@@ -66,8 +66,10 @@ export default function LandingPage() {
               Individual University Coding Competition
             </Badge>
             <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl lg:text-6xl">
-              Code fast. Solve in order.{" "}
-              <span className="text-indigo-600 dark:text-indigo-400">Beat the 5-minute clock.</span>
+              <span className="block">Challenge Your Mind.</span>
+              <span className="block text-indigo-600 dark:text-indigo-400">
+                Showcase Your Skills.
+              </span>
             </h1>
             <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-600 dark:text-slate-300">
               NEXCODE is a beginner-friendly university programming arena. Compete individually in a
