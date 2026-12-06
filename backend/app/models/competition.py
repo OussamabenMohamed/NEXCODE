@@ -9,6 +9,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.models.integrity import IntegritySettings
+
 SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -124,6 +126,7 @@ class CompetitionPublic(BaseModel):
     is_published: bool
     registration_count: int = 0
     my_registration: Optional[RegistrationPublic] = None
+    integrity: IntegritySettings = Field(default_factory=IntegritySettings)
     created_at: datetime
     updated_at: datetime
 

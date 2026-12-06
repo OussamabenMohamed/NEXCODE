@@ -51,3 +51,21 @@ Run the Phase 1 verification script from the repository root:
 ```bash
 bash scripts/verify_phase1.sh
 ```
+
+## 6. Running the Full Stack
+
+**With Docker (recommended):** see the Quick Start in the README and `docs/deployment.md`.
+
+**Without Docker (development):**
+```bash
+# Judge (needs gcc, g++, python3, openjdk, nodejs, mono-mcs, rustc). Root enables per-run uid isolation.
+sudo apt install -y gcc g++ openjdk-21-jdk-headless nodejs mono-mcs mono-runtime rustc
+cd judge && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+sudo -E JUDGE_AUTH_TOKEN=$JUDGE_AUTH_TOKEN .venv/bin/uvicorn nexjudge.main:app --port 8080
+
+# Backend
+cd backend && . .venv/bin/activate && uvicorn app.main:app --port 8000
+
+# Frontend
+cd frontend && npm ci && npm run dev
+```

@@ -14,17 +14,22 @@ import type {
   RegistrationPublic,
 } from "@/types/competition";
 import type { ProblemAdmin, ProblemFields, WorkspaceResponse } from "@/types/problem";
+import type { SubmissionDetail, SubmissionPublic } from "@/types/submission";
+import type { IntegrityEvent, ParticipantRisk, ReviewStatus } from "@/types/integrity";
+import type { IntegritySettings } from "@/types/competition";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
 export class ApiError extends Error {
   status: number;
+  detail: unknown;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, detail: unknown = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -35,6 +40,9 @@ function extractErrorMessage(data: unknown, fallback: string): string {
   const detail = (data as { detail?: unknown }).detail;
   if (typeof detail === "string") {
     return detail;
+  }
+  if (detail && typeof detail === "object" && typeof (detail as { message?: unknown }).message === "string") {
+    return (detail as { message: string }).message;
   }
   if (Array.isArray(detail) && detail.length > 0) {
     const first = detail[0] as { msg?: string };
@@ -73,6 +81,7 @@ export async function apiRequest<T>(
     throw new ApiError(
       extractErrorMessage(payload, `Request failed with status ${response.status}`),
       response.status,
+      payload && typeof payload === "object" ? (payload as { detail?: unknown }).detail : null,
     );
   }
 
@@ -265,5 +274,111 @@ export const adminProblemsApi = {
       `/admin/competitions/${competitionId}/problems/order`,
       { method: "PUT", token, body: JSON.stringify({ problem_ids: problemIds }) },
     );
+  },
+};
+
+export const submissionsApi = {
+  submit(token: string, competitionId: string, payload: { problem_id: string; language: string; source_code: string }) {
+    return apiRequest<SubmissionPublic>(`/competitions/${competitionId}/submissions`, {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+  list(token: string, competitionId: string, problemId?: string) {
+    const qs = problemId ? `?problem_id=${encodeURIComponent(problemId)}` : "";
+    return apiRequest<{ items: SubmissionPublic[]; total: number }>(`/competitions/${competitionId}/submissions${qs}`, {
+      method: "GET",
+      token,
+    });
+  },
+  get(token: string, competitionId: string, submissionId: string) {
+    return apiRequest<SubmissionDetail>(`/competitions/${competitionId}/submissions/${submissionId}`, {
+      method: "GET",
+      token,
+    });
+  },
+};
+
+export const integrityApi = {
+  summary(token: string, competitionId: string) {
+    return apiRequest<{ items: ParticipantRisk[]; total: number }>(`/admin/competitions/${competitionId}/integrity`, { token });
+  },
+  events(token: string, competitionId: string, userId?: string) {
+    const qs = userId ? `?user_id=${encodeURIComponent(userId)}` : "";
+    return apiRequest<{ items: IntegrityEvent[]; total: number }>(`/admin/competitions/${competitionId}/integrity/events${qs}`, { token });
+  },
+  review(token: string, eventId: string, review_status: ReviewStatus, review_notes: string) {
+    return apiRequest<IntegrityEvent>(`/admin/integrity-events/${eventId}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ review_status, review_notes }),
+    });
+  },
+  getSettings(token: string, competitionId: string) {
+    return apiRequest<IntegritySettings>(`/admin/competitions/${competitionId}/integrity/settings`, { token });
+  },
+  saveSettings(token: string, competitionId: string, settings: IntegritySettings) {
+    return apiRequest<IntegritySettings>(`/admin/competitions/${competitionId}/integrity/settings`, {
+      method: "PUT",
+      token,
+      body: JSON.stringify(settings),
+    });
+  },
+  submission(token: string, competitionId: string, submissionId: string) {
+    return apiRequest<SubmissionDetail & { username: string }>(`/admin/competitions/${competitionId}/submissions/${submissionId}`, { token });
+  },
+};
+
+export interface ResultsRow {
+  rank: number;
+  username: string;
+  full_name: string;
+  email: string;
+  university: string;
+  class_name: string;
+  total_score: number;
+  solved_count: number;
+  last_score_at: string | null;
+  problems: { status: "SOLVED" | "EXPIRED" | "UNLOCKED" | "LOCKED"; points: number }[];
+}
+
+export interface CompetitionStats {
+  participants: { registered: number; started: number; finished: number };
+  submissions: { total: number; by_verdict: Record<string, number>; by_language: Record<string, number> };
+  problems: {
+    position: number;
+    title: string;
+    opened: number;
+    attempted: number;
+    solved: number;
+    expired: number;
+    submissions: number;
+    average_points: number;
+    average_solve_seconds: number | null;
+  }[];
+}
+
+export const analyticsApi = {
+  results(token: string, competitionId: string) {
+    return apiRequest<{ competition: { id: string; title: string }; problems: { id: string; title: string; position: number }[]; rows: ResultsRow[] }>(
+      `/admin/competitions/${competitionId}/results`,
+      { token },
+    );
+  },
+  stats(token: string, competitionId: string) {
+    return apiRequest<CompetitionStats>(`/admin/competitions/${competitionId}/stats`, { token });
+  },
+  async downloadCsv(token: string, competitionId: string) {
+    const res = await fetch(`${API_BASE_URL}/admin/competitions/${competitionId}/results.csv`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new ApiError("The CSV couldn't be generated.", res.status);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nexcode-results-${competitionId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   },
 };

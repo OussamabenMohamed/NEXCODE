@@ -92,6 +92,7 @@ def serialize_competition(
         is_published=bool(doc.get("is_published", False)),
         registration_count=registration_count,
         my_registration=my_registration,
+        integrity=doc.get("integrity") or {},
         created_at=_ensure_utc(doc["created_at"]) or utc_now(),
         updated_at=_ensure_utc(doc["updated_at"]) or utc_now(),
     )

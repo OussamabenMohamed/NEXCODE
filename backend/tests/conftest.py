@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 os.environ.setdefault("MONGODB_DB_NAME", "nexcode_test")
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-not-for-production-use-64-chars-long-0123456789")
 os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
+os.environ.setdefault("JUDGE_RECOVER_ON_STARTUP", "false")
 
 import app.core.database as database_module
 from app.core.config import get_settings
@@ -72,9 +73,43 @@ def db():
     return database
 
 
+class FakeJudge:
+    """Stand-in for the isolated judge. Set ``verdict`` (or ``fail``) per test."""
+
+    def __init__(self):
+        self.verdict = "ACCEPTED"
+        self.fail = False
+        self.calls = []
+
+    def run(self, *, language, source, tests, time_limit_ms, memory_limit_kb):
+        from app.services.judge_client import JudgeResult, JudgeUnavailable
+
+        self.calls.append({"language": language, "source": source, "tests": tests})
+        if self.fail:
+            raise JudgeUnavailable("simulated outage")
+        passed = len(tests) if self.verdict == "ACCEPTED" else 0
+        return JudgeResult(
+            verdict=self.verdict,
+            passed_tests=passed,
+            total_tests=len(tests),
+            time_ms=12,
+            memory_kb=9000,
+            message="" if self.verdict == "ACCEPTED" else "Wrong output on test 1.",
+            compile_output="main.c:1: error: expected ';'" if self.verdict == "COMPILATION ERROR" else "",
+        )
+
+
 @pytest.fixture()
-def client():
-    """Provide a FastAPI TestClient bound to the test database."""
+def fake_judge():
+    return FakeJudge()
+
+
+@pytest.fixture()
+def client(fake_judge):
+    """Provide a FastAPI TestClient bound to the test database (judge replaced by a fake)."""
+    from app.services.judge_client import get_judge_client
+
     app = create_app()
+    app.dependency_overrides[get_judge_client] = lambda: fake_judge
     with TestClient(app) as test_client:
         yield test_client

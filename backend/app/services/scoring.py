@@ -19,6 +19,7 @@ from bson import ObjectId
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.database import Database
 
+from app.core.events import publish_score_change
 from app.core.security import utc_now
 from app.models.problem import ProgressStatus
 from app.services.auth_service import parse_object_id
@@ -150,6 +151,7 @@ def award_accepted_submission(
 
         _advance_index(db, reg["_id"], int(progress["order_index"]))
 
+    publish_score_change(competition_id)  # only after the score is persisted
     return AwardResult(points, False, int(entry["total_score"]), int(entry["solved_count"]))
 
 
@@ -166,12 +168,14 @@ def recompute_leaderboard_entry(db: Database, *, competition_id: str, user_id: s
     fields: dict[str, Any] = {"total_score": total, "solved_count": len(rows), "updated_at": utc_now()}
     if scored:
         fields["last_score_at"] = max(scored)
-    return db["leaderboard"].find_one_and_update(
+    entry = db["leaderboard"].find_one_and_update(
         {"competition_id": competition_id, "user_id": user_id},
         {"$set": fields, "$setOnInsert": {"username": _username(db, user_id)}},
         upsert=True,
         return_document=ReturnDocument.AFTER,
     )
+    publish_score_change(competition_id)
+    return entry
 
 
 def get_rankings(db: Database, *, competition_id: str) -> list[dict[str, Any]]:

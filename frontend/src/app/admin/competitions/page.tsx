@@ -522,6 +522,18 @@ export default function AdminCompetitionsPage() {
                   >
                     Problems
                   </Link>
+                  <Link
+                    href={`/admin/competitions/${comp.id}/integrity`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    Integrity
+                  </Link>
+                  <Link
+                    href={`/admin/competitions/${comp.id}/results`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    Results
+                  </Link>
 
                   <button
                     type="button"

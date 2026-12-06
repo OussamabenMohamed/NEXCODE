@@ -41,3 +41,45 @@ participant/problem pair:
 - Leaderboard: `$inc` score/solved, `$max` on `last_score_at` (tie-break timestamp).
 - `get_rankings()` orders by score desc, `last_score_at` asc, `user_id` asc, and returns only public fields.
 - `recompute_leaderboard_entry()` rebuilds a row from progress data (repair tool).
+
+## Participant: submissions
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/v1/competitions/{id}/submissions` | Body `{problem_id, language, source_code}`. `202` with status `PENDING`; judged in the background. `409` if the problem isn't the participant's current one (or its time ran out), `413` over the size limit, `429` while another submission is still judging, `422` with `detail.code = "HIDDEN_CHARACTERS"` and their positions if the code contains invisible Unicode. |
+| `GET` | `/api/v1/competitions/{id}/submissions?problem_id=` | Own submissions, newest first (no source). |
+| `GET` | `/api/v1/competitions/{id}/submissions/{sid}` | Own submission with source. Poll until status is final. |
+
+Languages: `python`, `c`, `cpp`, `csharp`, `java`, `javascript`, `rust`.
+Responses never include test inputs/outputs, other users' code, or IP addresses.
+
+## Leaderboard
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/api/v1/competitions/{id}/leaderboard` | Public snapshot: `{seq, generated_at, entries: [{rank, username, total_score, solved_count}]}`. |
+| `WS` | `/ws/competitions/{id}/leaderboard` | Snapshot on connect, then a new snapshot after every saved score; `{"type":"ping"}` every 25 s. Apply a snapshot only if its `seq` is not older than the last one. Close code `4404` = not public. |
+
+## Participant: integrity telemetry
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/v1/competitions/{id}/integrity-events` | `{device_id, events: [{type, problem_id?, duration_ms?, chars?}]}`, max 50 events. Types: `TAB_HIDDEN`, `WINDOW_BLUR`, `FULLSCREEN_EXIT`, `EXTERNAL_PASTE`, `EXTERNAL_PASTE_BLOCKED`. Stored with server time; ignored outside a running session. |
+
+## Staff: submissions, integrity, analytics
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/api/v1/admin/competitions/{id}/submissions?user_id=&status=` | All submissions with source. |
+| `GET` | `/api/v1/admin/competitions/{id}/submissions/{sid}` | One submission (used for side-by-side comparison). |
+| `GET` | `/api/v1/admin/competitions/{id}/integrity` | Participants ranked by unreviewed signal severity. |
+| `GET` | `/api/v1/admin/competitions/{id}/integrity/events?user_id=` | Event timeline. |
+| `PATCH` | `/api/v1/admin/integrity-events/{eid}` | `{review_status: OPEN|DISMISSED|FLAGGED, review_notes}`; audit-logged. |
+| `GET`/`PUT` | `/api/v1/admin/competitions/{id}/integrity/settings` | `{block_external_paste, require_fullscreen}`. |
+| `GET` | `/api/v1/admin/competitions/{id}/results` | Standings with private details and per-problem status/points. |
+| `GET` | `/api/v1/admin/competitions/{id}/results.csv` | CSV export (formula-injection safe, UTF-8 BOM); audit-logged. |
+| `GET` | `/api/v1/admin/competitions/{id}/stats` | Participants, verdict/language counts, per-problem statistics. |
+
+## Judge service (internal only)
+
+NEXJUDGE listens on the internal `sandbox` network only. `POST /run` with `Authorization: Bearer $JUDGE_AUTH_TOKEN`, body `{language, source, tests: [{input, expected_output}], time_limit_ms, memory_limit_kb}`, returns `{verdict, passed_tests, total_tests, time_ms, memory_kb, failed_test, message, compile_output}`. Runtime error messages contain only an error type, never program output.

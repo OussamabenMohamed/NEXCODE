@@ -44,11 +44,13 @@ Stores server-authoritative per-problem timing and atomic award state for every 
   - `{ competition_id: 1, user_id: 1, order_index: 1 }` (`unique: true`)
 - **Atomic Concurrency Guard**:
   - Opening a problem uses `find_one_and_update` with `upsert=True` and `$setOnInsert` so `first_opened_at` is written once and never reset.
-  - Awarding points uses `find_one_and_update` matching `{ competition_id, user_id, problem_id, awarded_points: 0, status: "UNLOCKED" }` so concurrent accepted submissions cannot award duplicate points.
+  - Awarding points uses one `find_one_and_update` matching `{ _id, scoring_locked: false, status: { $in: ["UNLOCKED", "EXPIRED"] } }` and setting `scoring_locked: true`, so concurrent or replayed ACCEPTED verdicts can never award twice. Points are computed from the submission's `submitted_at`, not from when judging finished.
+  - The participant's position (`registrations.current_problem_index`) only moves forward through a compare-and-set on its current value, shared by expiry and acceptance, so no race can skip a problem.
 
 ### 6. `submissions`
 Stores all code submissions and judge outcomes.
-- **Key fields**: `_id`, `competition_id`, `user_id`, `problem_id`, `language` (`python` | `c` | `cpp` | `csharp` | `java` | `javascript` | `rust`), `source_code`, `source_hash`, `status` (`PENDING` | `JUDGING` | `ACCEPTED` | `WRONG ANSWER` | `TIME LIMIT EXCEEDED` | `MEMORY LIMIT EXCEEDED` | `RUNTIME ERROR` | `COMPILATION ERROR`), `passed_tests`, `total_tests`, `execution_time_ms`, `memory_kb`, `compiler_output`, `error_summary`, `points_awarded`, `submitted_at`, `judged_at`
+- **Key fields**: `_id`, `competition_id`, `user_id`, `username`, `problem_id`, `problem_position`, `language` (`python` | `c` | `cpp` | `csharp` | `java` | `javascript` | `rust`), `source_code`, `source_hash`, `source_bytes`, `status` (`PENDING` | `JUDGING` | `ACCEPTED` | `WRONG ANSWER` | `TIME LIMIT EXCEEDED` | `MEMORY LIMIT EXCEEDED` | `RUNTIME ERROR` | `COMPILATION ERROR` | `SYSTEM ERROR`), `passed_tests`, `total_tests`, `time_ms`, `memory_kb`, `message`, `compile_output`, `points_awarded`, `fingerprint` (winnowed token hashes for similarity review), `ip_address` (staff only), `submitted_at`, `judging_started_at`, `judged_at`
+- `SYSTEM ERROR` means the judge was unreachable after retries; it never costs the participant anything.
 - **Indexes**:
   - `{ competition_id: 1, user_id: 1, submitted_at: -1 }`
   - `{ competition_id: 1, problem_id: 1, status: 1 }`
@@ -64,10 +66,14 @@ Materialized per-competition standings for fast reads and deterministic tie-brea
 
 ### 8. `anti_cheat_events`
 Stores advisory integrity telemetry and organizer review state.
-- **Key fields**: `_id`, `competition_id`, `user_id`, `problem_id`, `event_type` (`TAB_HIDDEN` | `WINDOW_BLUR` | `FULLSCREEN_EXIT` | `PASTE` | `BURST_SUBMIT` | `CODE_SIMILARITY` | `MULTI_ACCOUNT`), `severity` (`LOW` | `MEDIUM` | `HIGH`), `metadata`, `reviewed_by`, `review_status` (`OPEN` | `DISMISSED` | `FLAGGED`), `review_notes`, `created_at`
+- **Key fields**: `_id`, `competition_id`, `user_id`, `username`, `problem_id`, `type`, `severity` (`LOW` | `MEDIUM` | `HIGH`), `source` (`client` | `server`), `details`, `review_status` (`OPEN` | `DISMISSED` | `FLAGGED`), `review_notes`, `reviewed_by`, `reviewed_at`, `created_at` (always server time)
+- **Types reported by the browser**: `TAB_HIDDEN` (+ duration), `WINDOW_BLUR`, `FULLSCREEN_EXIT`, `EXTERNAL_PASTE` (+ size, never the text), `EXTERNAL_PASTE_BLOCKED`
+- **Types detected by the server** (clients cannot submit these): `AI_WATERMARK` (invisible Unicode in a refused submission), `CODE_SIMILARITY`, `FAST_SOLVE`, `LARGE_REWRITE`, `BURST_SUBMIT`, `MULTI_ACCOUNT`
+- Events never change scores or access; organizers review them.
 - **Indexes**:
   - `{ competition_id: 1, user_id: 1, created_at: -1 }`
   - `{ competition_id: 1, review_status: 1, severity: 1 }`
+  - `{ competition_id: 1, type: 1 }`
 
 ### 9. `audit_logs`
 Immutable operational trail for security and administrative actions.
@@ -83,3 +89,12 @@ Stores invalidated JWT IDs (`jti`) on logout until their natural token expiratio
 - **Indexes**:
   - `{ jti: 1 }` (`unique: true`)
   - `{ expires_at: 1 }` (`expireAfterSeconds: 0` TTL index)
+
+### 11. `participant_devices`
+Random per-browser IDs (stored in the participant's localStorage) seen in each competition, used to spot one browser driving several accounts.
+- **Key fields**: `_id`, `competition_id`, `device_id`, `user_id`, `username`, `first_seen_at`
+- **Indexes**:
+  - `{ competition_id: 1, device_id: 1, user_id: 1 }` (`unique: true`)
+
+### Competition integrity settings
+`competitions.integrity = { block_external_paste: bool, require_fullscreen: bool }`, edited on the organizer's Integrity page.
