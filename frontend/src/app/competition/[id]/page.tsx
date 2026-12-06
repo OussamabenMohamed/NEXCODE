@@ -413,6 +413,12 @@ export default function CompetitionWorkspacePage() {
     return (
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {header}
+        {celebrate && (
+          <p role="status" className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+            <CheckCircle2 className="h-4 w-4" aria-hidden />
+            {celebrate}
+          </p>
+        )}
         <div className="mx-auto mt-12 max-w-xl text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800">
             {copy.icon}
