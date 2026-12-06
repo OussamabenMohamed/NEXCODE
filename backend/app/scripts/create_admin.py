@@ -6,6 +6,8 @@ import argparse
 import getpass
 import sys
 
+from pydantic import EmailStr, TypeAdapter, ValidationError
+
 from app.core.config import get_settings
 from app.core.database import close_mongo_client, ensure_indexes, get_database
 from app.core.security import hash_password, utc_now
@@ -21,6 +23,12 @@ def main() -> int:
     parser.add_argument("--class-name", default="Staff", help="Class/group label")
     args = parser.parse_args()
 
+    try:
+        email = str(TypeAdapter(EmailStr).validate_python(args.email.strip().lower()))
+    except ValidationError:
+        print("Error: enter a valid email address (reserved domains such as .local are rejected).", file=sys.stderr)
+        return 1
+
     password = getpass.getpass("Admin password (min 8 chars): ")
     if len(password) < 8:
         print("Error: password must be at least 8 characters.", file=sys.stderr)
@@ -30,7 +38,6 @@ def main() -> int:
     db = get_database(settings)
     ensure_indexes(db)
     now = utc_now()
-    email = args.email.strip().lower()
     username = args.username.strip().lower()
 
     db["users"].update_one(
