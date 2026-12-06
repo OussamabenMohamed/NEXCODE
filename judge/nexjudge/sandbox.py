@@ -17,6 +17,7 @@ Defence in depth (outermost first):
 
 from __future__ import annotations
 
+import glob
 import math
 import os
 import queue
@@ -38,7 +39,29 @@ MAX_STDERR_BYTES = 64 * 1024
 COMPILE_CPU_SECONDS = 30
 COMPILE_WALL_SECONDS = 45
 COMPILE_OUTPUT_CHARS = 4000
-SAFE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+def _build_safe_path() -> str:
+    standard = ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"]
+    extra: list[str] = []
+    user_home = os.path.expanduser("~")
+    for known in [
+        f"{user_home}/.cargo/bin",
+        f"{user_home}/.jdk-21/bin",
+        f"{user_home}/.dotnet",
+    ]:
+        if os.path.isdir(known) and known not in standard and known not in extra:
+            extra.append(known)
+    for nvm_bin in glob.glob(f"{user_home}/.nvm/versions/node/*/bin"):
+        if os.path.isdir(nvm_bin) and nvm_bin not in standard and nvm_bin not in extra:
+            extra.append(nvm_bin)
+    for p in os.environ.get("PATH", "").split(os.pathsep):
+        if p and p not in standard and p not in extra and os.path.isdir(p):
+            extra.append(p)
+    return os.pathsep.join(standard + extra)
+
+
+SAFE_PATH = _build_safe_path()
 
 MEMORY_MARKERS = (
     "MemoryError",
@@ -297,7 +320,14 @@ def judge(
             os.chown(src_path, uid, uid)
 
         mem_mb = max(16, memory_limit_kb // 1024)
-        env = {k: v.format(mem_mb=mem_mb) for k, v in lang.extra_env.items()}
+        if lang.id == "csharp" and not (shutil.which("mcs") and shutil.which("mono")):
+            rc_path = os.path.join(workdir, "Main.runtimeconfig.json")
+            with open(rc_path, "w", encoding="utf-8") as fh:
+                fh.write('{"runtimeOptions":{"tfm":"net8.0","framework":{"name":"Microsoft.NETCore.App","version":"8.0.0"}}}')
+            if RUNNING_AS_ROOT:
+                os.chown(rc_path, uid, uid)
+
+        env = {k: v.format(mem_mb=mem_mb, mem_hex=f"{memory_limit_kb * 1024:X}") for k, v in lang.extra_env.items()}
 
         if lang.compile_cmd:
             comp = execute(
