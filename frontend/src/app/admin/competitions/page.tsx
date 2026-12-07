@@ -132,7 +132,7 @@ export default function AdminCompetitionsPage() {
       setSlug("");
       setSlugEdited(false);
       setDescription("");
-      setNotice(`Created competition "${created.title}" in DRAFT status.`);
+      setNotice(`Created competition "${created.title}". Players can see it and join right away.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create competition.");
     } finally {
@@ -211,7 +211,7 @@ export default function AdminCompetitionsPage() {
             Competition Management
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Create contests, publish them for enrollment, start/end live sessions, and inspect
+            Create contests (visible to players immediately), start/end live sessions, and inspect
             participant registrations.
           </p>
         </div>

@@ -113,7 +113,7 @@ def create_competition(
     actor: UserPublic,
     ip_address: Optional[str] = None,
 ) -> CompetitionPublic:
-    """Create a new competition in DRAFT status."""
+    """Create a new competition that is immediately visible to participants."""
     now = utc_now()
     doc = {
         "title": payload.title,
@@ -123,8 +123,8 @@ def create_competition(
         "start_time": _ensure_utc(payload.start_time),
         "duration_minutes": payload.duration_minutes,
         "problem_duration_seconds": payload.problem_duration_seconds,
-        "status": CompetitionStatus.DRAFT.value,
-        "is_published": False,
+        "status": CompetitionStatus.PUBLISHED.value,
+        "is_published": True,
         "created_by": actor.id,
         "created_at": now,
         "updated_at": now,

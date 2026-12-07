@@ -45,7 +45,7 @@ def _competition_payload(**overrides):
 
 
 def test_competition_rbac_and_lifecycle(client, db):
-    """Only ADMIN/ORGANIZER can manage competitions; drafts stay hidden until published."""
+    """Only ADMIN/ORGANIZER can manage competitions; new competitions are visible immediately."""
     p_token = _create_user_and_login(client, db, username="student1", email="s1@univ.edu", role=UserRole.PARTICIPANT)
     o_token = _create_user_and_login(client, db, username="org1", email="org1@univ.edu", role=UserRole.ORGANIZER)
 
@@ -59,7 +59,7 @@ def test_competition_rbac_and_lifecycle(client, db):
         == 403
     )
 
-    # Organizer creates draft
+    # Organizer creates a competition: it is published and joinable right away
     created = client.post(
         "/api/v1/admin/competitions",
         headers={"Authorization": f"Bearer {o_token}"},
@@ -68,8 +68,8 @@ def test_competition_rbac_and_lifecycle(client, db):
     assert created.status_code == 201
     comp = created.json()
     comp_id = comp["id"]
-    assert comp["status"] == "DRAFT"
-    assert comp["is_published"] is False
+    assert comp["status"] == "PUBLISHED"
+    assert comp["is_published"] is True
 
     # Duplicate slug blocked with 409
     assert (
@@ -81,11 +81,21 @@ def test_competition_rbac_and_lifecycle(client, db):
         == 409
     )
 
-    # Draft is hidden from public listing
+    # New competition is visible to participants immediately
+    assert client.get("/api/v1/competitions").json()["total"] == 1
+    assert client.get(f"/api/v1/competitions/{comp_id}").status_code == 200
+
+    # Unpublish -> hidden
+    unpub = client.post(
+        f"/api/v1/admin/competitions/{comp_id}/unpublish",
+        headers={"Authorization": f"Bearer {o_token}"},
+    )
+    assert unpub.status_code == 200
+    assert unpub.json()["is_published"] is False
     assert client.get("/api/v1/competitions").json()["total"] == 0
     assert client.get(f"/api/v1/competitions/{comp_id}").status_code == 404
 
-    # Publish -> visible
+    # Publish -> visible again
     pub = client.post(
         f"/api/v1/admin/competitions/{comp_id}/publish",
         headers={"Authorization": f"Bearer {o_token}"},

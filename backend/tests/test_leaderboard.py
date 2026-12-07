@@ -49,6 +49,14 @@ def test_unpublished_competition_has_no_leaderboard(client, db):
 
     org = make_user(client, db, "org", UserRole.ORGANIZER)
     comp_id = create_competition(client, org, slug="draft-cup")
+    # New competitions are published immediately; unpublish to hide the leaderboard.
+    assert (
+        client.post(
+            f"/api/v1/admin/competitions/{comp_id}/unpublish",
+            headers=auth(org),
+        ).status_code
+        == 200
+    )
     assert client.get(f"/api/v1/competitions/{comp_id}/leaderboard").status_code == 404
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect(f"/ws/competitions/{comp_id}/leaderboard") as ws:
