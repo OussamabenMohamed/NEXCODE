@@ -11,6 +11,8 @@ from app.models.problem import (
     ProblemAdmin,
     ProblemAdminList,
     ProblemCreate,
+    ProblemLibraryAdd,
+    ProblemLibraryList,
     ProblemReorder,
     ProblemUpdate,
 )
@@ -55,6 +57,35 @@ def reorder_problems(
         db, competition_id=competition_id, payload=payload, actor=staff, ip_address=get_client_ip(request)
     )
     return ProblemAdminList(items=items, total=len(items))
+
+
+@router.get("/library", response_model=ProblemLibraryList)
+def list_problem_library(
+    competition_id: str,
+    _s: UserPublic = Depends(staff_only),
+    db: Database = Depends(get_db),
+):
+    """List ready-to-use classic problems and whether each is already in the competition."""
+    items = problem_service.list_problem_library(db, competition_id=competition_id)
+    return ProblemLibraryList(items=items, total=len(items))
+
+
+@router.post("/from-library", response_model=ProblemAdmin, status_code=status.HTTP_201_CREATED)
+def create_problem_from_library(
+    competition_id: str,
+    payload: ProblemLibraryAdd,
+    request: Request,
+    staff: UserPublic = Depends(staff_only),
+    db: Database = Depends(get_db),
+):
+    """Copy one library problem into the competition as a published problem."""
+    return problem_service.create_problem_from_library(
+        db,
+        competition_id=competition_id,
+        library_id=payload.library_id,
+        actor=staff,
+        ip_address=get_client_ip(request),
+    )
 
 
 @router.get("/{problem_id}", response_model=ProblemAdmin)

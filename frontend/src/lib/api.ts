@@ -13,7 +13,7 @@ import type {
   RegistrationAdminItem,
   RegistrationPublic,
 } from "@/types/competition";
-import type { ProblemAdmin, ProblemFields, WorkspaceResponse } from "@/types/problem";
+import type { ProblemAdmin, ProblemFields, ProblemLibraryItem, WorkspaceResponse } from "@/types/problem";
 import type { SubmissionDetail, SubmissionPublic } from "@/types/submission";
 import type { IntegrityEvent, ParticipantRisk, ReviewStatus } from "@/types/integrity";
 import type { IntegritySettings } from "@/types/competition";
@@ -273,6 +273,18 @@ export const adminProblemsApi = {
     return apiRequest<{ items: ProblemAdmin[]; total: number }>(
       `/admin/competitions/${competitionId}/problems/order`,
       { method: "PUT", token, body: JSON.stringify({ problem_ids: problemIds }) },
+    );
+  },
+  library(token: string, competitionId: string) {
+    return apiRequest<{ items: ProblemLibraryItem[]; total: number }>(
+      `/admin/competitions/${competitionId}/problems/library`,
+      { method: "GET", token },
+    );
+  },
+  addFromLibrary(token: string, competitionId: string, libraryId: string) {
+    return apiRequest<ProblemAdmin>(
+      `/admin/competitions/${competitionId}/problems/from-library`,
+      { method: "POST", token, body: JSON.stringify({ library_id: libraryId }) },
     );
   },
 };

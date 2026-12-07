@@ -21,6 +21,8 @@ Hidden tests are never part of any participant response: they're excluded by the
 |---|---|---|
 | `GET` | `/api/v1/admin/competitions/{id}/problems` | All problems including drafts and hidden tests, in order. |
 | `POST` | `/api/v1/admin/competitions/{id}/problems` | Create. Appended to the end unless `order_index` is given (`409` if taken). |
+| `GET` | `/api/v1/admin/competitions/{id}/problems/library` | Built-in classic problems with `already_added` flags. |
+| `POST` | `/api/v1/admin/competitions/{id}/problems/from-library` | Body `{"library_id": "pair-sum-indices"}`; copies a library problem in as published. `409` on duplicates or when the contest is locked. |
 | `GET` | `/api/v1/admin/competitions/{id}/problems/{pid}` | One problem. |
 | `PATCH` | `/api/v1/admin/competitions/{id}/problems/{pid}` | Partial update. |
 | `DELETE` | `/api/v1/admin/competitions/{id}/problems/{pid}` | `409` if any participant has opened it. Remaining positions are compacted. |

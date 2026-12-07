@@ -20,6 +20,7 @@ from app.models.competition import CompetitionStatus
 from app.models.problem import (
     ProblemAdmin,
     ProblemCreate,
+    ProblemLibraryItem,
     ProblemReorder,
     ProblemUpdate,
 )
@@ -27,6 +28,7 @@ from app.models.user import UserPublic
 from app.services.audit_service import record_audit_event
 from app.services.auth_service import parse_object_id
 from app.services.competition_service import _ensure_utc, get_competition_doc_or_404
+from app.services.problem_library import get_library_problem, list_library
 
 LOCKED_STATES = {CompetitionStatus.LIVE.value, CompetitionStatus.ENDED.value}
 
@@ -49,6 +51,7 @@ def serialize_problem_admin(doc: dict[str, Any]) -> ProblemAdmin:
         memory_limit_kb=int(doc.get("memory_limit_kb", 262_144)),
         max_points=int(doc.get("max_points", 500)),
         is_published=bool(doc.get("is_published", False)),
+        library_id=doc.get("library_id"),
         created_at=_ensure_utc(doc.get("created_at")) or now,
         updated_at=_ensure_utc(doc.get("updated_at")) or now,
     )
@@ -75,27 +78,48 @@ def list_problems_admin(db: Database, *, competition_id: str) -> list[ProblemAdm
     return [serialize_problem_admin(d) for d in docs]
 
 
+def list_problem_library(db: Database, *, competition_id: str) -> list[ProblemLibraryItem]:
+    """List the built-in classic problems and flag the ones already added here."""
+    get_competition_doc_or_404(db, competition_id)
+    added = set(
+        db["problems"].distinct("library_id", {"competition_id": competition_id})
+    )
+    return [
+        ProblemLibraryItem(
+            id=entry["id"],
+            title=entry["problem"]["title"],
+            difficulty=entry["problem"]["difficulty"],
+            topic=entry["topic"],
+            summary=entry["summary"],
+            already_added=entry["id"] in added,
+        )
+        for entry in list_library()
+    ]
+
+
 def get_problem_admin(db: Database, *, competition_id: str, problem_id: str) -> ProblemAdmin:
     return serialize_problem_admin(_get_problem_doc_or_404(db, competition_id, problem_id))
 
 
-def create_problem(
+def _next_order_index(db: Database, competition_id: str) -> int:
+    last = db["problems"].find_one(
+        {"competition_id": competition_id}, {"order_index": 1}, sort=[("order_index", -1)]
+    )
+    return int(last["order_index"]) + 1 if last else 0
+
+
+def _insert_problem(
     db: Database,
     *,
     competition_id: str,
     payload: ProblemCreate,
     actor: UserPublic,
-    ip_address: Optional[str] = None,
+    ip_address: Optional[str],
+    library_id: Optional[str] = None,
 ) -> ProblemAdmin:
-    comp = get_competition_doc_or_404(db, competition_id)
-    _assert_structure_editable(comp)
-
     order_index = payload.order_index
     if order_index is None:
-        last = db["problems"].find_one(
-            {"competition_id": competition_id}, {"order_index": 1}, sort=[("order_index", -1)]
-        )
-        order_index = int(last["order_index"]) + 1 if last else 0
+        order_index = _next_order_index(db, competition_id)
 
     now = utc_now()
     doc = payload.model_dump(mode="json", exclude={"order_index"})
@@ -108,6 +132,8 @@ def create_problem(
             "updated_at": now,
         }
     )
+    if library_id is not None:
+        doc["library_id"] = library_id
     try:
         res = db["problems"].insert_one(doc)
     except DuplicateKeyError as exc:
@@ -117,6 +143,9 @@ def create_problem(
         ) from exc
     doc["_id"] = res.inserted_id
 
+    details = {"competition_id": competition_id, "title": payload.title, "order_index": order_index}
+    if library_id is not None:
+        details["library_id"] = library_id
     record_audit_event(
         db,
         action="PROBLEM_CREATED",
@@ -124,10 +153,66 @@ def create_problem(
         actor_role=actor.role.value,
         target_type="problem",
         target_id=str(res.inserted_id),
-        details={"competition_id": competition_id, "title": payload.title, "order_index": order_index},
+        details=details,
         ip_address=ip_address,
     )
     return serialize_problem_admin(doc)
+
+
+def create_problem(
+    db: Database,
+    *,
+    competition_id: str,
+    payload: ProblemCreate,
+    actor: UserPublic,
+    ip_address: Optional[str] = None,
+) -> ProblemAdmin:
+    comp = get_competition_doc_or_404(db, competition_id)
+    _assert_structure_editable(comp)
+    return _insert_problem(
+        db,
+        competition_id=competition_id,
+        payload=payload,
+        actor=actor,
+        ip_address=ip_address,
+    )
+
+
+def create_problem_from_library(
+    db: Database,
+    *,
+    competition_id: str,
+    library_id: str,
+    actor: UserPublic,
+    ip_address: Optional[str] = None,
+) -> ProblemAdmin:
+    """Copy a ready-to-use library problem into a competition as published."""
+    comp = get_competition_doc_or_404(db, competition_id)
+    _assert_structure_editable(comp)
+
+    entry = get_library_problem(library_id)
+    if entry is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Library problem not found.",
+        )
+    if db["problems"].find_one(
+        {"competition_id": competition_id, "library_id": library_id}
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This library problem is already in the competition.",
+        )
+
+    payload = ProblemCreate.model_validate({**entry["problem"], "is_published": True})
+    return _insert_problem(
+        db,
+        competition_id=competition_id,
+        payload=payload,
+        actor=actor,
+        ip_address=ip_address,
+        library_id=library_id,
+    )
 
 
 def update_problem(

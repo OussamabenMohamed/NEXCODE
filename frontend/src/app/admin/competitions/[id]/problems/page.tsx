@@ -3,12 +3,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, EyeOff, Lock, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, EyeOff, Lock, Plus, Trash2, X } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
 import { adminCompetitionsApi, adminProblemsApi, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { CompetitionPublic } from "@/types/competition";
-import type { Difficulty, ProblemAdmin, ProblemFields } from "@/types/problem";
+import type { Difficulty, ProblemAdmin, ProblemFields, ProblemLibraryItem } from "@/types/problem";
 
 const EMPTY: ProblemFields = {
   title: "",
@@ -69,6 +69,9 @@ export default function ProblemManagementPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [libraryItems, setLibraryItems] = useState<ProblemLibraryItem[]>([]);
+  const [libraryLoading, setLibraryLoading] = useState(false);
 
   const locked = comp?.status === "LIVE" || comp?.status === "ENDED";
 
@@ -159,6 +162,37 @@ export default function ProblemManagementPage() {
     }, "Problem deleted.");
   };
 
+  const loadLibrary = async () => {
+    if (!token) return;
+    setLibraryLoading(true);
+    setError(null);
+    try {
+      const res = await adminProblemsApi.library(token, competitionId);
+      setLibraryItems(res.items);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not load the problem library.");
+    } finally {
+      setLibraryLoading(false);
+    }
+  };
+
+  const openLibrary = () => {
+    setShowLibrary(true);
+    void loadLibrary();
+  };
+
+  const addFromLibrary = (item: ProblemLibraryItem) =>
+    run(async () => {
+      if (!token) return;
+      const created = await adminProblemsApi.addFromLibrary(token, competitionId, item.id);
+      setSelectedId(created.id);
+      setForm(toFields(created));
+      setLibraryItems((prev) =>
+        prev.map((x) => (x.id === item.id ? { ...x, already_added: true } : x)),
+      );
+      await load();
+    }, `"${item.title}" added to the competition.`);
+
   const set = <K extends keyof ProblemFields>(key: K, value: ProblemFields[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
@@ -233,14 +267,24 @@ export default function ProblemManagementPage() {
               No problems yet. Add the first one participants will see.
             </p>
           )}
-          <button
-            type="button"
-            disabled={locked}
-            onClick={() => select("new")}
-            className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" aria-hidden /> Add problem
-          </button>
+          <div className="mt-3 space-y-2">
+            <button
+              type="button"
+              disabled={locked}
+              onClick={openLibrary}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+            >
+              <BookOpen className="h-4 w-4" aria-hidden /> Problem library
+            </button>
+            <button
+              type="button"
+              disabled={locked}
+              onClick={() => select("new")}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" aria-hidden /> Add problem manually
+            </button>
+          </div>
         </div>
 
         {selectedId ? (
@@ -354,6 +398,88 @@ export default function ProblemManagementPage() {
           </div>
         )}
       </div>
+
+      {showLibrary && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Problem library"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowLibrary(false);
+          }}
+        >
+          <div className="my-8 w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                  Problem library
+                </h2>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                  Ready-to-use classic LeetCode-style challenges, adapted to stdin/stdout with
+                  sample and hidden tests. Problems are added as published and appear at the end of
+                  the sequence.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLibrary(false)}
+                aria-label="Close problem library"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {libraryLoading ? (
+              <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">Loading library...</p>
+            ) : libraryItems.length === 0 ? (
+              <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">
+                The library is empty right now.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+                {libraryItems.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div className="min-w-0 max-w-xl">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-900 dark:text-white">
+                          {item.title}
+                        </span>
+                        <Badge
+                          variant={
+                            item.difficulty === "EASY"
+                              ? "success"
+                              : item.difficulty === "MEDIUM"
+                                ? "warning"
+                                : "danger"
+                          }
+                        >
+                          {item.difficulty}
+                        </Badge>
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          {item.topic}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                        {item.summary}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy || locked || item.already_added}
+                      onClick={() => void addFromLibrary(item)}
+                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {item.already_added ? "Added" : busy ? "Adding..." : "Add to competition"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

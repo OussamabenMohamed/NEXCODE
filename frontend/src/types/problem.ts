@@ -32,8 +32,18 @@ export interface ProblemAdmin extends ProblemFields {
   id: string;
   competition_id: string;
   order_index: number;
+  library_id?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ProblemLibraryItem {
+  id: string;
+  title: string;
+  difficulty: Difficulty;
+  topic: string;
+  summary: string;
+  already_added: boolean;
 }
 
 export interface ProblemParticipantView {

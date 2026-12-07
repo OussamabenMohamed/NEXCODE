@@ -108,6 +108,7 @@ class ProblemAdmin(_ProblemFields):
     competition_id: str
     order_index: int
     is_published: bool
+    library_id: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -115,6 +116,28 @@ class ProblemAdmin(_ProblemFields):
 class ProblemAdminList(BaseModel):
     items: list[ProblemAdmin]
     total: int
+
+
+class ProblemLibraryItem(BaseModel):
+    """A ready-to-use classic problem offered by the staff problem library."""
+
+    id: str
+    title: str
+    difficulty: Difficulty
+    topic: str
+    summary: str
+    already_added: bool = False
+
+
+class ProblemLibraryList(BaseModel):
+    items: list[ProblemLibraryItem]
+    total: int
+
+
+class ProblemLibraryAdd(BaseModel):
+    """Request to copy one library problem into a competition."""
+
+    library_id: str = Field(min_length=1, max_length=80)
 
 
 class ProblemParticipantView(BaseModel):
