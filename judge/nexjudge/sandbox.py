@@ -309,6 +309,8 @@ def judge(
 ) -> dict:
     lang: Language = LANGUAGES[language]
     uid = UID_POOL.acquire()
+    if work_root:
+        os.makedirs(work_root, exist_ok=True)
     workdir = tempfile.mkdtemp(prefix="run-", dir=work_root)
     try:
         os.chmod(workdir, 0o700)
