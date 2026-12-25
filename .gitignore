@@ -59,6 +59,7 @@ judge/workspaces/
 
 # Logs & OS files
 logs/
+.run/
 *.log
 .DS_Store
 Thumbs.db
