@@ -123,6 +123,11 @@ def _load_context(db: Database, competition_id: str, user: UserPublic) -> tuple[
     reg = db["registrations"].find_one({"competition_id": competition_id, "user_id": user.id})
     if not reg:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not registered for this competition.")
+    if reg.get("banned_at"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are banned from this competition after repeated AI watermark warnings.",
+        )
     return comp, reg
 
 

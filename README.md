@@ -12,8 +12,8 @@ NEXCODE is an individual, beginner-friendly university coding competition platfo
   - Only the first `ACCEPTED` submission awards points; once the 5-minute window expires, available points become `0` and the next problem unlocks.
 - **Real-time leaderboard**: Powered by WebSockets with a polling fallback and deterministic tie-breaking (earlier achievement of final score ranks higher).
 - **Isolated judge (NEXJUDGE)**: participant code runs in a separate, locked-down container under a throwaway user ID with CPU, memory, process and output limits, and no network. Hidden tests never reach participants.
-- **AI watermark blocking**: code containing invisible Unicode characters (typical of text copied from AI chat tools) is refused with the exact line and column, highlighted in the editor, and fixable in one click.
-- **Human-reviewed anti-cheat signals**: Tab switches, focus loss, fullscreen exits, pastes from outside the editor, code similarity (MOSS-style fingerprints), unusually fast solves, and shared browsers are logged for organizer review — never for automated disqualification.
+- **AI watermark detection**: the participant editor disables copy/paste, and every submission is scanned for invisible Unicode characters (typical of text copied from AI chat tools). The exact line and column are highlighted and fixable in one click. The first detection is warning 1 of 2; a second detection bans the participant from that competition.
+- **Human-reviewed anti-cheat signals**: Tab switches, focus loss, fullscreen exits, code similarity (MOSS-style fingerprints), unusually fast solves, and shared browsers are logged for organizer review — never for automated disqualification. Only the two-strike AI watermark policy automatically changes access.
 
 ## Technology Stack
 

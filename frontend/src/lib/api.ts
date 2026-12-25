@@ -201,6 +201,12 @@ export const adminCompetitionsApi = {
       body: JSON.stringify(payload),
     });
   },
+  remove(token: string, competitionId: string) {
+    return apiRequest<void>(`/admin/competitions/${competitionId}`, {
+      method: "DELETE",
+      token,
+    });
+  },
   publish(token: string, competitionId: string) {
     return apiRequest<CompetitionPublic>(`/admin/competitions/${competitionId}/publish`, {
       method: "POST",

@@ -19,7 +19,7 @@ const EVENT_COPY: Record<string, string> = {
   FULLSCREEN_EXIT: "Left full screen",
   EXTERNAL_PASTE: "Pasted text from outside the editor",
   EXTERNAL_PASTE_BLOCKED: "Tried to paste from outside (blocked)",
-  AI_WATERMARK: "Submitted code with invisible AI-style characters (refused)",
+  AI_WATERMARK: "Invisible AI-style characters detected (warning/ban)",
   CODE_SIMILARITY: "Accepted code very similar to another participant",
   FAST_SOLVE: "Long solution accepted unusually fast",
   LARGE_REWRITE: "Code replaced wholesale after failed attempts",
@@ -43,7 +43,10 @@ function describe(ev: IntegrityEvent): string {
       return `shared with @${d.shared_browser_with}`;
     case "AI_WATERMARK": {
       const chars = d.characters as unknown as Record<string, number> | undefined;
-      return chars ? Object.entries(chars).map(([k, v]) => `${v}× ${k}`).join(", ") : "";
+      const summary = chars ? Object.entries(chars).map(([k, v]) => `${v}× ${k}`).join(", ") : "";
+      const warning = d.warning_count ? `warning ${d.warning_count}/2` : "";
+      const banned = d.banned ? "banned" : "";
+      return [summary, warning, banned].filter(Boolean).join(" — ");
     }
     default:
       return "";
@@ -134,8 +137,9 @@ export default function IntegrityReviewPage() {
       <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Integrity review</h1>
       <p className="mt-1 flex max-w-3xl items-start gap-2 text-sm text-slate-600 dark:text-slate-400">
         <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        These are signals, not proof. Shared rooms, slow laptops and simple problems all create false alarms. Nothing here
-        changes a score; you decide what to do after talking to the participant.
+        These are signals, not proof. Shared rooms, slow laptops and simple problems all create false alarms. AI watermark
+        detections follow a two-strike policy (warning, then ban); everything else here is advisory and you decide what to do
+        after talking to the participant.
       </p>
       {error && <p role="alert" className="mt-4 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
 
@@ -143,14 +147,13 @@ export default function IntegrityReviewPage() {
         <Card className="mt-6">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Rules for this competition</h2>
           <div className="mt-3 space-y-3">
-            <label className="flex items-start gap-3 text-sm text-slate-800 dark:text-slate-200">
-              <input type="checkbox" className="mt-1 h-4 w-4" checked={settings.block_external_paste}
-                onChange={(e) => saveSettings({ ...settings, block_external_paste: e.target.checked })} />
-              <span>
-                Block pasting from outside the editor
-                <span className="block text-xs text-slate-500 dark:text-slate-400">Copying and pasting within the editor always works.</span>
-              </span>
-            </label>
+            <div className="text-sm text-slate-800 dark:text-slate-200">
+              <p className="font-medium">Copy and paste is always disabled for participants</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                The contest editor blocks copy, cut, paste, drag-and-drop, and the context menu.
+                Organizers and administrators keep clipboard access while testing.
+              </p>
+            </div>
             <label className="flex items-start gap-3 text-sm text-slate-800 dark:text-slate-200">
               <input type="checkbox" className="mt-1 h-4 w-4" checked={settings.require_fullscreen}
                 onChange={(e) => saveSettings({ ...settings, require_fullscreen: e.target.checked })} />
@@ -160,7 +163,9 @@ export default function IntegrityReviewPage() {
               </span>
             </label>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Always on: code containing invisible characters (typical of text copied from AI chat tools) is refused, with the exact position shown to the participant.
+              Always on: invisible characters (typical of text copied from AI chat tools) are refused
+              with the exact position. The first detection is warning 1 of 2; the second bans the
+              participant from this competition.
             </p>
             {saved && <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400">{saved}</p>}
           </div>

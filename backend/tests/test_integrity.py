@@ -1,4 +1,4 @@
-"""Anti-cheat: AI watermark blocking, telemetry, similarity, review, and no automatic penalties."""
+"""Anti-cheat: AI watermark warnings/ban, telemetry, similarity, and organizer review."""
 
 from datetime import timedelta
 
@@ -103,15 +103,65 @@ def test_watermarked_submission_is_blocked_logged_and_not_stored(client, db):
     assert resp.status_code == 422
     detail = resp.json()["detail"]
     assert detail["code"] == "HIDDEN_CHARACTERS"
+    assert detail["warning_count"] == 1
+    assert detail["warning_limit"] == 2
+    assert detail["banned"] is False
     assert detail["hidden_characters"][0] == {"line": 2, "column": 8, "code": "U+202F", "name": "narrow no-break space"}
     assert "line 2, column 8" in detail["message"]
     assert db["submissions"].count_documents({}) == 0
     [event] = _events(db, type="AI_WATERMARK")
     assert event["severity"] == "HIGH" and event["details"]["characters"] == {"narrow no-break space": 2}
+    assert event["details"]["warning_count"] == 1 and event["details"]["banned"] is False
+    registration = db["registrations"].find_one({})
+    assert registration["ai_warnings"] == 1
+    assert "banned_at" not in registration
 
     # After removing the characters the same code is accepted normally.
     ok = _submit(client, s, PY_OK)
     assert ok.status_code == 202
+    assert db["registrations"].find_one({})["ai_warnings"] == 1
+
+
+def test_second_ai_watermark_bans_participant_from_competition(client, db):
+    s = live_scenario(client, db)
+    _ws(client, s)
+    watermarked = "a, b = map(int, input().split())\nprint(a + b)\n"
+
+    first = _submit(client, s, watermarked)
+    assert first.status_code == 422
+    assert first.json()["detail"]["warning_count"] == 1
+
+    second = _submit(client, s, watermarked)
+    assert second.status_code == 403
+    detail = second.json()["detail"]
+    assert detail["code"] == "AI_BANNED"
+    assert detail["warning_count"] == 2
+    assert detail["banned"] is True
+    assert "banned from this competition" in detail["message"]
+
+    registration = db["registrations"].find_one({})
+    assert registration["ai_warnings"] == 2
+    assert registration["banned_at"] is not None
+    assert registration["ban_reason"] == "AI watermark characters detected twice"
+    assert db["submissions"].count_documents({}) == 0
+
+    events = list(db["anti_cheat_events"].find({"type": "AI_WATERMARK"}).sort("_id", 1))
+    assert [e["details"]["warning_count"] for e in events] == [1, 2]
+    assert events[1]["details"]["banned"] is True
+
+    # The workspace, resuming, and even clean submissions are now closed.
+    workspace = client.get(f"/api/v1/competitions/{s['comp_id']}/workspace", headers=auth(s["alice"]))
+    assert workspace.status_code == 403
+    assert "banned" in workspace.json()["detail"].lower()
+    resume = client.post(f"/api/v1/competitions/{s['comp_id']}/start", headers=auth(s["alice"]))
+    assert resume.status_code == 403
+    assert "banned" in resume.json()["detail"].lower()
+    assert _submit(client, s, PY_OK).status_code == 403
+
+    comp = client.get(f"/api/v1/competitions/{s['comp_id']}", headers=auth(s["alice"])).json()
+    assert comp["my_registration"]["ai_warnings"] == 2
+    assert comp["my_registration"]["is_banned"] is True
+    assert comp["my_registration"]["ban_reason"]
 
 
 # --- browser telemetry -------------------------------------------------------------

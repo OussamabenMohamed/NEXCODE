@@ -147,14 +147,53 @@ export default function RulesPage() {
                   5. Fair Play & Academic Integrity
                 </h2>
                 <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-                  Tab switches, focus loss, fullscreen exits, paste activity, and code similarity
-                  signals are recorded as advisory indicators for organizer review — never for
-                  automatic disqualification.
+                  Tab switches, focus loss, fullscreen exits, and code-similarity signals are
+                  recorded as advisory indicators for organizer review. AI watermark detections are
+                  different: they follow the two-strike policy described in section 6.
                 </p>
               </div>
             </div>
           </Card>
         </div>
+
+        <Card>
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-1 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
+            <div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                6. AI Watermarks, Copy/Paste, and Bans
+              </h2>
+              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-600 dark:text-slate-300">
+                <li>
+                  Copy, cut, and paste are disabled in the participant code editor. Organizers and
+                  administrators keep clipboard access while testing competitions.
+                </li>
+                <li>
+                  Every submission is scanned for invisible AI watermark characters, such as
+                  zero-width spaces, narrow no-break spaces, and bidirectional control characters.
+                  These usually appear when code is copied from AI chat tools or web pages.
+                </li>
+                <li>
+                  <strong className="text-amber-700 dark:text-amber-300">First detection:</strong>{" "}
+                  the submission is refused and you receive warning 1 of 2. Remove the highlighted
+                  characters and submit again.
+                </li>
+                <li>
+                  <strong className="text-rose-600 dark:text-rose-400">Second detection:</strong>{" "}
+                  you are automatically banned from that competition. Your workspace closes and no
+                  further submissions are accepted.
+                </li>
+              </ul>
+              <div className="mt-4 flex items-start gap-2 rounded-xl bg-rose-50 p-3 text-xs text-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  AI-generated code is not allowed. Retype any code you want to use and remove all
+                  invisible characters before submitting.
+                </span>
+              </div>
+            </div>
+          </div>
+        </Card>
 
         <div className="flex flex-wrap gap-3 pt-2">
           <Link

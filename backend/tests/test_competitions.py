@@ -6,6 +6,7 @@ from bson import ObjectId
 
 from app.core.security import hash_password, utc_now
 from app.models.user import UserRole
+from tests.helpers import add_problems, auth, create_competition, go_live, live_scenario, make_user
 
 
 def _create_user_and_login(client, db, *, username: str, email: str, role: UserRole) -> str:
@@ -228,3 +229,94 @@ def test_registration_and_independent_90min_timer(client, db):
     ).json()
     assert expired["status"] == "COMPLETED"
     assert expired["remaining_seconds"] == 0
+
+
+def test_delete_competition_is_staff_only_and_cascades(client, db):
+    org = make_user(client, db, "delete_org", UserRole.ORGANIZER)
+    participant = make_user(client, db, "delete_student")
+    comp_id = create_competition(client, org, slug="delete-me-cup")
+    problem_ids = add_problems(client, org, comp_id, 2)
+
+    assert client.delete(f"/api/v1/admin/competitions/{comp_id}").status_code == 401
+    assert (
+        client.delete(f"/api/v1/admin/competitions/{comp_id}", headers=auth(participant)).status_code
+        == 403
+    )
+
+    # Register a participant and seed the remaining competition-scoped collections.
+    assert (
+        client.post(f"/api/v1/competitions/{comp_id}/register", headers=auth(participant)).status_code
+        == 201
+    )
+    user = db["users"].find_one({"username": "delete_student"})
+    uid = str(user["_id"])
+    db["leaderboard"].insert_one(
+        {"competition_id": comp_id, "user_id": uid, "username": "delete_student", "total_score": 0}
+    )
+    db["submissions"].insert_one(
+        {"competition_id": comp_id, "user_id": uid, "problem_id": problem_ids[0], "status": "ACCEPTED"}
+    )
+    db["participant_progress"].insert_one(
+        {"competition_id": comp_id, "user_id": uid, "problem_id": problem_ids[0], "order_index": 0}
+    )
+    db["anti_cheat_events"].insert_one(
+        {"competition_id": comp_id, "user_id": uid, "type": "AI_WATERMARK", "severity": "HIGH"}
+    )
+    db["participant_devices"].insert_one(
+        {"competition_id": comp_id, "user_id": uid, "device_id": "delete-device-1"}
+    )
+
+    deleted = client.delete(f"/api/v1/admin/competitions/{comp_id}", headers=auth(org))
+    assert deleted.status_code == 204, deleted.text
+
+    assert client.get(f"/api/v1/admin/competitions/{comp_id}", headers=auth(org)).status_code == 404
+    for collection in (
+        "competitions",
+        "problems",
+        "registrations",
+        "submissions",
+        "participant_progress",
+        "leaderboard",
+        "anti_cheat_events",
+        "participant_devices",
+    ):
+        query = {"_id": ObjectId(comp_id)} if collection == "competitions" else {"competition_id": comp_id}
+        assert db[collection].count_documents(query) == 0, collection
+
+    audit = db["audit_logs"].find_one({"action": "COMPETITION_DELETED", "target_id": comp_id})
+    assert audit is not None
+    assert audit["details"]["removed"]["problems"] == 2
+
+
+def test_live_competition_must_end_before_deletion(client, db):
+    s = live_scenario(client, db, slug="delete-live-cup")
+    url = f"/api/v1/admin/competitions/{s['comp_id']}"
+
+    blocked = client.delete(url, headers=auth(s["org"]))
+    assert blocked.status_code == 400
+    assert "End the live competition" in blocked.json()["detail"]
+
+    assert client.post(f"{url}/end", headers=auth(s["org"])).status_code == 200
+    assert client.delete(url, headers=auth(s["org"])).status_code == 204
+
+
+def test_default_rules_cover_clipboard_and_ai_policy_and_are_editable(client, db):
+    org = make_user(client, db, "rules_org", UserRole.ORGANIZER)
+    payload = _competition_payload()
+    payload.pop("rules")
+    created = client.post("/api/v1/admin/competitions", headers=auth(org), json=payload)
+    assert created.status_code == 201, created.text
+    comp = created.json()
+    assert "Copy and paste is disabled" in comp["rules"]
+    assert "first detection is a warning" in comp["rules"]
+    assert "second detection bans you" in comp["rules"]
+
+    custom = (
+        "Individual competition. Copy and paste is disabled. The first AI watermark "
+        "detection is a warning and the second bans you."
+    )
+    updated = client.patch(
+        f"/api/v1/admin/competitions/{comp['id']}", headers=auth(org), json={"rules": custom}
+    )
+    assert updated.status_code == 200
+    assert updated.json()["rules"] == custom

@@ -1,6 +1,6 @@
 """Admin and organizer competition management REST endpoints."""
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from pymongo.database import Database
 
 from app.api.deps import get_client_ip, get_db, require_roles
@@ -15,6 +15,7 @@ from app.models.competition import (
 from app.models.user import UserPublic, UserRole
 from app.services.competition_service import (
     create_competition,
+    delete_competition,
     get_competition_detail,
     list_competition_registrations,
     list_competitions,
@@ -78,6 +79,23 @@ def admin_update_competition(
         actor=staff,
         ip_address=get_client_ip(request),
     )
+
+
+@router.delete("/{competition_id}", status_code=status.HTTP_204_NO_CONTENT)
+def admin_delete_competition(
+    competition_id: str,
+    request: Request,
+    staff: UserPublic = Depends(require_roles(UserRole.ADMIN, UserRole.ORGANIZER)),
+    db: Database = Depends(get_db),
+):
+    """Delete a competition and all of its problems, registrations, and results."""
+    delete_competition(
+        db,
+        competition_id=competition_id,
+        actor=staff,
+        ip_address=get_client_ip(request),
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{competition_id}/publish", response_model=CompetitionPublic)

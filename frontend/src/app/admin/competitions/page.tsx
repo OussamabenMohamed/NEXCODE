@@ -12,6 +12,7 @@ import {
   Play,
   Plus,
   Square,
+  Trash2,
   Users,
 } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
@@ -25,6 +26,13 @@ const STATUS_BADGE: Record<CompetitionStatus, "neutral" | "brand" | "success" | 
   LIVE: "success",
   ENDED: "warning",
 };
+
+const DEFAULT_RULES =
+  "Individual competition. 90-minute timer. Problems unlock sequentially. " +
+  "Each problem starts at 500 points and decreases by 100 points per minute. " +
+  "Copy and paste is disabled in the code editor. AI-generated code and invisible AI watermark " +
+  "characters are not allowed: the first detection is a warning, and a second detection bans you " +
+  "from the competition.";
 
 function toLocalDatetimeInput(isoDate: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -54,9 +62,7 @@ export default function AdminCompetitionsPage() {
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
   const [description, setDescription] = useState("");
-  const [rules, setRules] = useState(
-    "Individual competition. 90-minute timer. Problems unlock sequentially. Each problem starts at 500 points and decreases by 100 points per minute.",
-  );
+  const [rules, setRules] = useState(DEFAULT_RULES);
   const [startTime, setStartTime] = useState(() =>
     toLocalDatetimeInput(new Date(Date.now() + 15 * 60 * 1000)),
   );
@@ -68,6 +74,7 @@ export default function AdminCompetitionsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editRules, setEditRules] = useState("");
 
   // Registrations modal/drawer
   const [selectedComp, setSelectedComp] = useState<CompetitionPublic | null>(null);
@@ -156,6 +163,7 @@ export default function AdminCompetitionsPage() {
     setEditingId(comp.id);
     setEditTitle(comp.title);
     setEditDescription(comp.description);
+    setEditRules(comp.rules);
   };
 
   const handleSaveEdit = async (compId: string) => {
@@ -165,10 +173,29 @@ export default function AdminCompetitionsPage() {
         adminCompetitionsApi.update(token, compId, {
           title: editTitle,
           description: editDescription,
+          rules: editRules,
         }),
       "Competition details updated.",
     );
     setEditingId(null);
+  };
+
+  const handleDelete = async (comp: CompetitionPublic) => {
+    if (!token) return;
+    const confirmed = window.confirm(
+      `Delete "${comp.title}" permanently?\n\nThis removes its problems, registrations, submissions, progress, leaderboard, and integrity events. Audit logs are kept. This cannot be undone.`,
+    );
+    if (!confirmed) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await adminCompetitionsApi.remove(token, comp.id);
+      setCompetitions((prev) => prev.filter((c) => c.id !== comp.id));
+      if (selectedComp?.id === comp.id) setSelectedComp(null);
+      setNotice(`Deleted competition "${comp.title}".`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to delete the competition.");
+    }
   };
 
   const handleViewRegistrations = async (comp: CompetitionPublic) => {
@@ -403,6 +430,13 @@ export default function AdminCompetitionsPage() {
                           onChange={(e) => setEditDescription(e.target.value)}
                           className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                         />
+                        <textarea
+                          rows={4}
+                          value={editRules}
+                          onChange={(e) => setEditRules(e.target.value)}
+                          aria-label="Competition rules"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                        />
                         <div className="flex gap-2">
                           <button
                             type="button"
@@ -543,6 +577,17 @@ export default function AdminCompetitionsPage() {
                     <Users className="h-3.5 w-3.5" />
                     Registrations ({comp.registration_count})
                   </button>
+
+                  {comp.status !== "LIVE" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(comp)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-950"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </button>
+                  )}
                 </div>
               </Card>
             ))
@@ -575,6 +620,7 @@ export default function AdminCompetitionsPage() {
                         <th className="py-2 pr-3">Participant</th>
                         <th className="py-2 pr-3">University</th>
                         <th className="py-2 pr-3">Status</th>
+                        <th className="py-2 pr-3">AI warnings</th>
                         <th className="py-2">Remaining</th>
                       </tr>
                     </thead>
@@ -591,9 +637,22 @@ export default function AdminCompetitionsPage() {
                             {r.university} ({r.class_name})
                           </td>
                           <td className="py-2 pr-3">
-                            <Badge variant={r.status === "IN_PROGRESS" ? "success" : "neutral"}>
-                              {r.status}
-                            </Badge>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant={r.is_banned ? "danger" : r.status === "IN_PROGRESS" ? "success" : "neutral"}>
+                                {r.is_banned ? "BANNED" : r.status}
+                              </Badge>
+                            </div>
+                          </td>
+                          <td className="py-2 pr-3">
+                            <span
+                              className={`font-mono tabular-nums ${
+                                r.ai_warnings > 0
+                                  ? "font-semibold text-rose-600 dark:text-rose-400"
+                                  : "text-slate-600 dark:text-slate-300"
+                              }`}
+                            >
+                              {r.ai_warnings} / 2
+                            </span>
                           </td>
                           <td className="py-2 font-mono tabular-nums text-slate-700 dark:text-slate-200">
                             {r.remaining_seconds !== null && r.remaining_seconds !== undefined

@@ -40,7 +40,10 @@ class CompetitionCreate(BaseModel):
     rules: str = Field(
         default=(
             "Individual competition. 90-minute timer. Problems unlock sequentially. "
-            "Each problem starts at 500 points and decreases by 100 points per minute."
+            "Each problem starts at 500 points and decreases by 100 points per minute. "
+            "Copy and paste is disabled in the code editor. AI-generated code and invisible "
+            "AI watermark characters are not allowed: the first detection is a warning, and a "
+            "second detection bans you from the competition."
         ),
         min_length=10,
         max_length=10000,
@@ -98,6 +101,10 @@ class RegistrationPublic(BaseModel):
     ends_at: Optional[datetime] = None
     remaining_seconds: Optional[int] = None
     current_problem_index: int = 0
+    ai_warnings: int = 0
+    is_banned: bool = False
+    banned_at: Optional[datetime] = None
+    ban_reason: str = ""
     registered_at: datetime
 
 

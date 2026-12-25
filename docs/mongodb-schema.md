@@ -31,7 +31,7 @@ Stores ordered problems belonging to a competition.
 
 ### 4. `registrations`
 Tracks individual participant enrollment and their independent 90-minute contest timer.
-- **Key fields**: `_id`, `competition_id`, `user_id`, `status` (`REGISTERED` | `IN_PROGRESS` | `COMPLETED`), `started_at`, `ends_at`, `current_problem_index` (default `0`), `registered_at`
+- **Key fields**: `_id`, `competition_id`, `user_id`, `status` (`REGISTERED` | `IN_PROGRESS` | `COMPLETED`), `started_at`, `ends_at`, `current_problem_index` (default `0`), `ai_warnings` (default `0`; first AI watermark detection increments it, second sets `banned_at`/`ban_reason`), `banned_at`, `ban_reason`, `registered_at`
 - **Indexes**:
   - `{ competition_id: 1, user_id: 1 }` (`unique: true`)
   - `{ user_id: 1, status: 1 }`
@@ -68,8 +68,8 @@ Materialized per-competition standings for fast reads and deterministic tie-brea
 Stores advisory integrity telemetry and organizer review state.
 - **Key fields**: `_id`, `competition_id`, `user_id`, `username`, `problem_id`, `type`, `severity` (`LOW` | `MEDIUM` | `HIGH`), `source` (`client` | `server`), `details`, `review_status` (`OPEN` | `DISMISSED` | `FLAGGED`), `review_notes`, `reviewed_by`, `reviewed_at`, `created_at` (always server time)
 - **Types reported by the browser**: `TAB_HIDDEN` (+ duration), `WINDOW_BLUR`, `FULLSCREEN_EXIT`, `EXTERNAL_PASTE` (+ size, never the text), `EXTERNAL_PASTE_BLOCKED`
-- **Types detected by the server** (clients cannot submit these): `AI_WATERMARK` (invisible Unicode in a refused submission), `CODE_SIMILARITY`, `FAST_SOLVE`, `LARGE_REWRITE`, `BURST_SUBMIT`, `MULTI_ACCOUNT`
-- Events never change scores or access; organizers review them.
+- **Types detected by the server** (clients cannot submit these): `AI_WATERMARK` (invisible Unicode in a refused submission; first detection warns, second bans), `CODE_SIMILARITY`, `FAST_SOLVE`, `LARGE_REWRITE`, `BURST_SUBMIT`, `MULTI_ACCOUNT`
+- AI watermark detections update the participant registration's `ai_warnings` and, at two warnings, `banned_at`/`ban_reason`. Other event types never change scores or access; organizers review them.
 - **Indexes**:
   - `{ competition_id: 1, user_id: 1, created_at: -1 }`
   - `{ competition_id: 1, review_status: 1, severity: 1 }`

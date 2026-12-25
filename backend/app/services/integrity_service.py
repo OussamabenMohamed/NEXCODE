@@ -1,15 +1,18 @@
-"""Anti-cheat signals and organizer review.
+"""Anti-cheat signals, AI watermark enforcement, and organizer review.
 
-Principles (from the project brief and what contest platforms have learned):
-* Browser events and similarity scores are *signals*, never proof. Nothing here
-  changes a score, a registration, or an account. Organizers decide.
-* Copying and pasting *within* the editor is normal and is not reported; only
-  pastes whose text did not come from the participant's own editor are.
+Principles:
+* Browser events and similarity scores are *signals*, never proof. They never
+  change a score, a registration, or an account; organizers decide.
+* Copy and paste is disabled in the participant editor. Organizer and admin
+  accounts keep clipboard access for testing.
 * Invisible Unicode characters ("AI watermarks" such as U+202F narrow no-break
   space or U+200B zero-width space) have no legitimate use in contest code, can
   change how code compiles, and usually come from AI chat tools or web pages.
   A submission containing them is refused *before* it is stored, with the exact
-  positions so the participant can retype them, and the attempt is logged.
+  positions so the participant can fix them, and the attempt is logged.
+  This policy is automatic: warning 1 of 2 refuses the submission; warning 2
+  sets ``banned_at`` on the registration and blocks the workspace and further
+  submissions for that competition.
 """
 
 from __future__ import annotations
@@ -76,6 +79,8 @@ HIDDEN_CHARACTERS: dict[int, str] = {
     0xFEFF: "zero-width no-break space (BOM)",
     0xFFA0: "halfwidth Hangul filler",
 }
+
+AI_WARNING_LIMIT = 2
 
 
 def find_hidden_characters(source: str, limit: int = 50) -> list[dict[str, Any]]:
@@ -191,26 +196,79 @@ def _register_device(db: Database, *, competition_id: str, user: UserPublic, dev
 # --------------------------------------------------------------------------- submission hooks
 
 def submission_precheck(db: Database, *, competition_id: str, user: UserPublic, problem_id: str, source: str, now: datetime) -> None:
-    """Runs before a submission is stored. Refuses hidden characters; logs submission bursts."""
+    """Runs before a submission is stored. Refuses hidden characters; logs submission bursts.
+
+    AI watermark characters follow a two-strike policy: the first detection rejects
+    the submission and records a warning; the second detection bans the participant
+    from the competition (workspace and further submissions are blocked).
+    """
     hidden = find_hidden_characters(source)
     if hidden:
+        registration = db["registrations"].find_one_and_update(
+            {"competition_id": competition_id, "user_id": user.id},
+            {"$inc": {"ai_warnings": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        warnings = int((registration or {}).get("ai_warnings", 1))
+        banned = warnings >= AI_WARNING_LIMIT
+        if banned and registration is not None:
+            db["registrations"].update_one(
+                {"_id": registration["_id"]},
+                {
+                    "$set": {
+                        "banned_at": now,
+                        "ban_reason": "AI watermark characters detected twice",
+                    }
+                },
+            )
+            registration["banned_at"] = now
+            registration["ban_reason"] = "AI watermark characters detected twice"
+
         counts = Counter(h["name"] for h in hidden)
         record_event(
             db, competition_id=competition_id, user_id=user.id, username=user.username, type=EventType.AI_WATERMARK,
             severity=Severity.HIGH, source="server", problem_id=problem_id,
-            details={"characters": dict(counts), "first": hidden[0]}, now=now,
+            details={
+                "characters": dict(counts),
+                "first": hidden[0],
+                "warning_count": warnings,
+                "warning_limit": AI_WARNING_LIMIT,
+                "banned": banned,
+            },
+            now=now,
         )
         first = hidden[0]
+        if banned:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "message": (
+                        "You have been banned from this competition after a second AI watermark "
+                        "detection. AI-generated code and invisible watermark characters are not "
+                        "allowed."
+                    ),
+                    "code": "AI_BANNED",
+                    "warning_count": warnings,
+                    "warning_limit": AI_WARNING_LIMIT,
+                    "banned": True,
+                    "hidden_characters": hidden,
+                },
+            )
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
                 "message": (
-                    f"Your code contains {len(hidden)} invisible character{'s' if len(hidden) != 1 else ''} "
+                    f"Warning {warnings} of {AI_WARNING_LIMIT}: your code contains {len(hidden)} invisible "
+                    f"character{'s' if len(hidden) != 1 else ''} "
                     f"(first: {first['name']} at line {first['line']}, column {first['column']}). "
-                    "These usually come from copying code out of AI chat tools or web pages, and they aren't allowed. "
-                    "Remove them and submit again."
+                    "These usually come from copying code out of AI chat tools or web pages. "
+                    "Remove them and submit again. A second AI watermark detection bans you from "
+                    "this competition."
                 ),
                 "code": "HIDDEN_CHARACTERS",
+                "warning_count": warnings,
+                "warning_limit": AI_WARNING_LIMIT,
+                "banned": False,
                 "hidden_characters": hidden,
             },
         )

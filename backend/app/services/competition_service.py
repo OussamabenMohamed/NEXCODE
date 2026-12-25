@@ -68,6 +68,10 @@ def serialize_registration(
         ends_at=_ensure_utc(doc.get("ends_at")),
         remaining_seconds=remaining,
         current_problem_index=int(doc.get("current_problem_index", 0)),
+        ai_warnings=int(doc.get("ai_warnings", 0)),
+        is_banned=bool(doc.get("banned_at")),
+        banned_at=_ensure_utc(doc.get("banned_at")),
+        ban_reason=str(doc.get("ban_reason", "")),
         registered_at=_ensure_utc(doc["registered_at"]) or current,
     )
 
@@ -301,6 +305,51 @@ def transition_competition_state(
     return serialize_competition(updated or existing, registration_count=reg_count)
 
 
+def delete_competition(
+    db: Database,
+    *,
+    competition_id: str,
+    actor: UserPublic,
+    ip_address: Optional[str] = None,
+) -> dict[str, int]:
+    """Permanently delete a competition and every record that belongs to it.
+
+    Live competitions must be ended first so a contest is never destroyed while
+    participants are still working. Audit logs are intentionally kept.
+    """
+    existing = get_competition_doc_or_404(db, competition_id)
+    if existing["status"] == CompetitionStatus.LIVE.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="End the live competition before deleting it.",
+        )
+
+    removed: dict[str, int] = {}
+    for collection in (
+        "problems",
+        "registrations",
+        "submissions",
+        "participant_progress",
+        "leaderboard",
+        "anti_cheat_events",
+        "participant_devices",
+    ):
+        removed[collection] = db[collection].delete_many({"competition_id": competition_id}).deleted_count
+
+    db["competitions"].delete_one({"_id": existing["_id"]})
+    record_audit_event(
+        db,
+        action="COMPETITION_DELETED",
+        actor_id=actor.id,
+        actor_role=actor.role.value,
+        target_type="competition",
+        target_id=competition_id,
+        details={"title": existing["title"], "slug": existing["slug"], "removed": removed},
+        ip_address=ip_address,
+    )
+    return removed
+
+
 def list_competitions(
     db: Database,
     *,
@@ -433,6 +482,11 @@ def start_participant_session(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Register for the competition before starting.",
+        )
+    if existing.get("banned_at"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are banned from this competition after repeated AI watermark warnings.",
         )
 
     now = utc_now()

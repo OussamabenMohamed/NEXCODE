@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { CheckCircle2, Clock, Eraser, History, Lock, Maximize, Send, ShieldCheck, Trophy } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Eraser, History, Lock, Maximize, Send, ShieldCheck, Trophy } from "lucide-react";
 import type { OnMount } from "@monaco-editor/react";
 import { Badge, Card } from "@/components/ui";
 import { CodeEditor } from "@/components/code-editor";
@@ -115,9 +115,7 @@ export default function CompetitionWorkspacePage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState<string | null>(null);
   const [hiddenChars, setHiddenChars] = useState<HiddenCharacter[] | null>(null);
-  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(true);
-  const internalClipboard = useRef("");
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
   const decorationIds = useRef<string[]>([]);
@@ -134,6 +132,7 @@ export default function CompetitionWorkspacePage() {
       setWs(data);
       setError(null);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403) setWs(null);
       setError(err instanceof ApiError ? err.message : "Could not load your workspace.");
     } finally {
       refreshing.current = false;
@@ -160,9 +159,10 @@ export default function CompetitionWorkspacePage() {
   const serverNow = now + clockOffsetMs;
   const problem = ws?.problem ?? null;
   const integrity = comp?.integrity ?? { block_external_paste: false, require_fullscreen: false };
-  const integrityRef = useRef(integrity);
-  integrityRef.current = integrity;
-  const { report } = useIntegrityMonitor({
+  const myRegistration = comp?.my_registration;
+  const aiWarnings = myRegistration?.ai_warnings ?? 0;
+  const isBanned = Boolean(myRegistration?.is_banned);
+  useIntegrityMonitor({
     competitionId,
     token,
     problemId: problem?.id,
@@ -179,33 +179,6 @@ export default function CompetitionWorkspacePage() {
   const onEditorMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
-    const node = editor.getDomNode();
-    const remember = () => {
-      const model = editor.getModel();
-      const sel = editor.getSelection();
-      if (!model || !sel) return;
-      internalClipboard.current = sel.isEmpty()
-        ? model.getLineContent(sel.startLineNumber) + "\n"
-        : model.getValueInRange(sel);
-    };
-    node?.addEventListener("copy", remember, true);
-    node?.addEventListener("cut", remember, true);
-    editor.onDidPaste((e) => {
-      const model = editor.getModel();
-      if (!model) return;
-      const text = model.getValueInRange(e.range);
-      const norm = (t: string) => t.replace(/\s+/g, " ").trim();
-      // Copying and pasting your own code inside the editor is normal and is never reported.
-      if (norm(text).length < 10 || norm(text) === norm(internalClipboard.current)) return;
-      if (integrityRef.current.block_external_paste) {
-        editor.trigger("integrity", "undo", null);
-        setPasteNotice("Pasting from outside the editor is turned off for this competition. Type your code here instead.");
-        window.setTimeout(() => setPasteNotice(null), 6000);
-        report({ type: "EXTERNAL_PASTE_BLOCKED", chars: text.length });
-      } else {
-        report({ type: "EXTERNAL_PASTE", chars: text.length });
-      }
-    });
   };
   const windowSeconds = comp?.problem_duration_seconds ?? 300;
   const elapsed = ws?.problem_opened_at ? (serverNow - Date.parse(ws.problem_opened_at)) / 1000 : 0;
@@ -293,7 +266,13 @@ export default function CompetitionWorkspacePage() {
       setSubmitError(err instanceof ApiError ? err.message : "Your code couldn't be sent. Check your connection and try again.");
       const detail = err instanceof ApiError ? (err.detail as { code?: string; hidden_characters?: HiddenCharacter[] } | null) : null;
       if (detail?.code === "HIDDEN_CHARACTERS") setHiddenChars(detail.hidden_characters ?? []);
-      if (err instanceof ApiError && err.status === 409) await refresh();
+      if (
+        err instanceof ApiError &&
+        (err.status === 403 || err.status === 409 || detail?.code === "HIDDEN_CHARACTERS")
+      ) {
+        await competitionsApi.get(competitionId, token).then(setComp).catch(() => undefined);
+        await refresh();
+      }
     } finally {
       setSubmitting(false);
     }
@@ -375,8 +354,15 @@ export default function CompetitionWorkspacePage() {
     return (
       <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
         <Card>
-          <p className="font-semibold text-slate-900 dark:text-white">The workspace couldn&apos;t be opened</p>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{error}</p>
+          <p className="font-semibold text-slate-900 dark:text-white">
+            {isBanned ? "You are banned from this competition" : "The workspace couldn&apos;t be opened"}
+          </p>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            {isBanned
+              ? myRegistration?.ban_reason ||
+                "A second AI watermark detection removed your access to this competition."
+              : error}
+          </p>
           <Link href="/dashboard" className="mt-4 inline-block text-sm font-semibold text-indigo-600 dark:text-indigo-400">
             Back to dashboard
           </Link>
@@ -451,6 +437,15 @@ export default function CompetitionWorkspacePage() {
   return (
     <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
       {header}
+      {aiWarnings > 0 && !isBanned && (
+        <div role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            <strong>AI watermark warning {aiWarnings} of 2.</strong> Invisible AI-style characters
+            were detected in your code. One more detection bans you from this competition.
+          </span>
+        </div>
+      )}
       {integrity.require_fullscreen && !isFullscreen && (
         <div role="dialog" aria-modal="true" aria-labelledby="fs-title" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-6 backdrop-blur-sm">
           <div className="max-w-md rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-slate-900">
@@ -570,6 +565,7 @@ export default function CompetitionWorkspacePage() {
                 value={code}
                 onChange={onCodeChange}
                 onMount={onEditorMount}
+                disableClipboard={user.role === "PARTICIPANT"}
               />
             </div>
             {(lastSub || submitError) && (
@@ -597,11 +593,6 @@ export default function CompetitionWorkspacePage() {
                 ) : null}
               </div>
             )}
-            {pasteNotice && (
-              <p role="alert" className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                {pasteNotice}
-              </p>
-            )}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200 px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
@@ -609,7 +600,9 @@ export default function CompetitionWorkspacePage() {
               </span>
               <span className="inline-flex items-center gap-1.5" title="Organizers review these signals; nothing is decided automatically.">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-                Tab switches and outside pastes are shared with organizers.
+                {user.role === "PARTICIPANT"
+                  ? "Tab switches are shared with organizers. Copy and paste are disabled."
+                  : "Staff testing mode: clipboard access is enabled."}
               </span>
               <Link href={`/competition/${competitionId}/submissions`} className="ml-auto inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline dark:text-indigo-400">
                 <History className="h-3.5 w-3.5" aria-hidden />

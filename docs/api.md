@@ -15,6 +15,17 @@ All authenticated routes take `Authorization: Bearer <JWT>`.
 
 Hidden tests are never part of any participant response: they're excluded by the MongoDB projection *and* absent from the response schema.
 
+## Staff: competition management (ADMIN / ORGANIZER)
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/v1/admin/competitions` | Create. New competitions are published and joinable immediately. |
+| `PATCH` | `/api/v1/admin/competitions/{id}` | Update title, description, rules, schedule, or timers. |
+| `DELETE` | `/api/v1/admin/competitions/{id}` | Permanently deletes the competition, problems, registrations, submissions, progress, leaderboard, integrity events, and devices. `400` while LIVE; end it first. Audit logs are kept. |
+| `POST` | `/api/v1/admin/competitions/{id}/publish` / `unpublish` | Show or hide a competition. |
+| `POST` | `/api/v1/admin/competitions/{id}/start` / `end` | Start or end the live contest. |
+| `GET` | `/api/v1/admin/competitions/{id}/registrations` | Participants with AI warning and ban state. |
+
 ## Staff: problem management (ADMIN / ORGANIZER)
 
 | Method | Path | Notes |
@@ -48,12 +59,18 @@ participant/problem pair:
 
 | Method | Path | Notes |
 |---|---|---|
-| `POST` | `/api/v1/competitions/{id}/submissions` | Body `{problem_id, language, source_code}`. `202` with status `PENDING`; judged in the background. `409` if the problem isn't the participant's current one (or its time ran out), `413` over the size limit, `429` while another submission is still judging, `422` with `detail.code = "HIDDEN_CHARACTERS"` and their positions if the code contains invisible Unicode. |
+| `POST` | `/api/v1/competitions/{id}/submissions` | Body `{problem_id, language, source_code}`. `202` with status `PENDING`; judged in the background. `409` if the problem isn't the participant's current one (or its time ran out), `413` over the size limit, `429` while another submission is still judging. Invisible Unicode characters return `422` with `detail.code = "HIDDEN_CHARACTERS"`, their positions, and `warning_count`; the first detection is warning 1 of 2. A second detection returns `403` with `detail.code = "AI_BANNED"` and bans the participant from the competition. |
 | `GET` | `/api/v1/competitions/{id}/submissions?problem_id=` | Own submissions, newest first (no source). |
 | `GET` | `/api/v1/competitions/{id}/submissions/{sid}` | Own submission with source. Poll until status is final. |
 
 Languages: `python`, `c`, `cpp`, `csharp`, `java`, `javascript`, `rust`.
 Responses never include test inputs/outputs, other users' code, or IP addresses.
+
+Participant clipboard access is disabled in the contest editor (copy, cut, paste, drag-and-drop,
+and the browser context menu). ADMIN and ORGANIZER accounts keep clipboard access for testing.
+AI watermark detections add two pieces of state to the participant's registration:
+`ai_warnings` and `is_banned`/`banned_at`. Once banned, the workspace and every submission
+endpoint return `403` until the competition is deleted or restarted with fresh data.
 
 ## Leaderboard
 

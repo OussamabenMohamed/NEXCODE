@@ -182,16 +182,18 @@ export default function DashboardPage() {
           {primaryCompetition && reg && primaryCompetition.status === "LIVE" && (
             <button
               type="button"
-              disabled={busyId === primaryCompetition.id || reg.status === "COMPLETED"}
+              disabled={busyId === primaryCompetition.id || reg.status === "COMPLETED" || reg.is_banned}
               onClick={() => handleStartOrResume(primaryCompetition)}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-500 disabled:opacity-60"
             >
               <Play className="h-4 w-4" />
-              {reg.status === "IN_PROGRESS"
-                ? "Resume Competition"
-                : reg.status === "COMPLETED"
-                  ? "Session Completed"
-                  : "Start 90-Min Session"}
+              {reg.is_banned
+                ? "Banned"
+                : reg.status === "IN_PROGRESS"
+                  ? "Resume Competition"
+                  : reg.status === "COMPLETED"
+                    ? "Session Completed"
+                    : "Start 90-Min Session"}
             </button>
           )}
         </div>
@@ -291,7 +293,14 @@ export default function DashboardPage() {
                   <div className="max-w-2xl">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={COMP_BADGE[comp.status]}>{comp.status}</Badge>
-                      {compReg && <Badge variant="brand">{compReg.status}</Badge>}
+                      {compReg && (
+                        <Badge variant={compReg.is_banned ? "danger" : "brand"}>
+                          {compReg.is_banned ? "BANNED" : compReg.status}
+                        </Badge>
+                      )}
+                      {compReg && !compReg.is_banned && compReg.ai_warnings > 0 && (
+                        <Badge variant="warning">AI warning {compReg.ai_warnings}/2</Badge>
+                      )}
                       <span className="text-xs text-slate-500 dark:text-slate-400">
                         Starts: {new Date(comp.start_time).toLocaleString()}
                       </span>
@@ -326,15 +335,17 @@ export default function DashboardPage() {
                     {compReg && comp.status === "LIVE" && (
                       <button
                         type="button"
-                        disabled={busyId === comp.id || compReg.status === "COMPLETED"}
+                        disabled={busyId === comp.id || compReg.status === "COMPLETED" || compReg.is_banned}
                         onClick={() => handleStartOrResume(comp)}
                         className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
                       >
-                        {compReg.status === "IN_PROGRESS"
-                          ? "Resume"
-                          : compReg.status === "COMPLETED"
-                            ? "Completed"
-                            : "Start Session"}
+                        {compReg.is_banned
+                          ? "Banned"
+                          : compReg.status === "IN_PROGRESS"
+                            ? "Resume"
+                            : compReg.status === "COMPLETED"
+                              ? "Completed"
+                              : "Start Session"}
                       </button>
                     )}
                   </div>
@@ -421,6 +432,10 @@ export default function DashboardPage() {
             <li>
               • <strong>Persistent timers:</strong> Refreshing or logging back in never resets your
               contest or problem timer.
+            </li>
+            <li>
+              • <strong>AI watermark policy:</strong> Copy and paste is disabled in the editor. A
+              first AI watermark detection is a warning; a second bans you from the competition.
             </li>
           </ul>
         </Card>

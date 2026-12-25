@@ -10,6 +10,10 @@ export interface RegistrationPublic {
   ends_at?: string | null;
   remaining_seconds?: number | null;
   current_problem_index: number;
+  ai_warnings: number;
+  is_banned: boolean;
+  banned_at?: string | null;
+  ban_reason: string;
   registered_at: string;
 }
 

@@ -22,7 +22,9 @@ Scope: backend API, judge service, frontend, data handling. Each item lists what
 ## Competition integrity
 - All rules are enforced on the server: current-problem checks, deadlines, compare-and-set progression,
   exactly-once scoring by submission time. Clients only display.
-- Anti-cheat signals never change scores (`test_signals_never_change_scores_or_access`); clients cannot forge
+- Anti-cheat signals never change scores. AI watermark detections are the one access-changing policy:
+  warning 1 of 2 refuses the submission, and warning 2 bans the participant from the competition.
+  Other signals are advisory only (`test_signals_never_change_scores_or_access`); clients cannot forge
   server-side signal types.
 
 ## Input handling
