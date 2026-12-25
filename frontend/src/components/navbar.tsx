@@ -75,7 +75,7 @@ export function Navbar() {
           <span className="text-lg font-bold text-ink">NEXCODE</span>
         </Link>
 
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
           {navLinks.map((item) => {
             const active = isNavActive(pathname, item.href);
             return (
@@ -95,7 +95,7 @@ export function Navbar() {
           })}
         </nav>
 
-        <div className="hidden items-center gap-2.5 md:flex">
+        <div className="hidden items-center gap-2.5 lg:flex">
           <button
             type="button"
             onClick={toggleTheme}
@@ -137,7 +137,7 @@ export function Navbar() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
           <button
             type="button"
             onClick={toggleTheme}
@@ -174,7 +174,7 @@ export function Navbar() {
         <nav
           id="mobile-navigation"
           aria-label="Mobile navigation"
-          className="border-t border-line bg-surface px-4 py-4 md:hidden"
+          className="border-t border-line bg-surface px-4 py-4 lg:hidden"
         >
           <div className="flex flex-col gap-1">
             {navLinks.map((item) => {

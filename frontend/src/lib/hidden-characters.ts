@@ -6,7 +6,8 @@ export interface HiddenCharacter {
   line: number;
   column: number;
   code: string;
-  name: string;
+  /** Human-readable character name, provided by the server on rejected submissions. */
+  name?: string;
 }
 
 /** Replace space look-alikes with a normal space and delete zero-width/direction characters. */

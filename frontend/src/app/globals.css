@@ -170,6 +170,21 @@
   .type-code {
     @apply font-mono text-xs tabular-nums;
   }
+
+  /* Resizable workspace split: statement panel | handle | editor & output. */
+  .workspace-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  @media (min-width: 1024px) {
+    .workspace-grid {
+      grid-template-columns: minmax(300px, var(--workspace-split, 34%)) 0.75rem minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      gap: 0;
+    }
+  }
 }
 
 .tabular-nums {
