@@ -4,19 +4,81 @@
 
 @layer base {
   :root {
-    --bg-canvas: #f8fafc;
-    --bg-surface: #ffffff;
-    --text-primary: #0f172a;
-    --text-muted: #475569;
-    --border-subtle: #e2e8f0;
+    color-scheme: light;
+
+    /* Surfaces */
+    --canvas: 248 250 252;
+    --surface: 255 255 255;
+    --surface-muted: 241 245 249;
+
+    /* Text */
+    --fg-primary: 15 23 42;
+    --fg-secondary: 51 65 85;
+    --fg-muted: 100 116 139;
+
+    /* Borders */
+    --border-subtle: 226 232 240;
+    --border-strong: 203 213 225;
+
+    /* Focus */
+    --ring: 79 70 229;
+
+    /* Brand (indigo) */
+    --brand-soft: 238 242 255;
+    --brand-soft-border: 199 210 254;
+    --brand-text: 67 56 202;
+
+    /* Semantic states */
+    --success: 5 150 105;
+    --success-soft: 236 253 245;
+    --success-border: 167 243 208;
+    --success-text: 4 120 87;
+
+    --warning: 217 119 6;
+    --warning-soft: 255 251 235;
+    --warning-border: 253 230 138;
+    --warning-text: 180 83 9;
+
+    --danger: 225 29 72;
+    --danger-soft: 255 241 242;
+    --danger-border: 254 205 211;
+    --danger-text: 190 18 60;
   }
 
   .dark {
-    --bg-canvas: #090d16;
-    --bg-surface: #0f172a;
-    --text-primary: #f8fafc;
-    --text-muted: #94a3b8;
-    --border-subtle: #1e293b;
+    color-scheme: dark;
+
+    --canvas: 9 13 22;
+    --surface: 15 23 42;
+    --surface-muted: 30 41 59;
+
+    --fg-primary: 248 250 252;
+    --fg-secondary: 203 213 225;
+    --fg-muted: 148 163 184;
+
+    --border-subtle: 30 41 59;
+    --border-strong: 51 65 85;
+
+    --ring: 129 140 248;
+
+    --brand-soft: 30 27 75;
+    --brand-soft-border: 55 48 163;
+    --brand-text: 165 180 252;
+
+    --success: 16 185 129;
+    --success-soft: 6 44 34;
+    --success-border: 6 78 59;
+    --success-text: 110 231 183;
+
+    --warning: 245 158 11;
+    --warning-soft: 69 26 3;
+    --warning-border: 120 53 15;
+    --warning-text: 252 211 77;
+
+    --danger: 244 63 94;
+    --danger-soft: 76 5 25;
+    --danger-border: 136 19 55;
+    --danger-text: 253 164 175;
   }
 
   html {
@@ -24,10 +86,89 @@
   }
 
   body {
-    background-color: var(--bg-canvas);
-    color: var(--text-primary);
+    background-color: rgb(var(--canvas));
+    color: rgb(var(--fg-primary));
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: rgb(99 102 241 / 0.25);
+  }
+
+  /* Visible keyboard focus default; components can refine with ring utilities. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--ring));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .skip-link {
+    @apply sr-only;
+  }
+
+  .skip-link:focus {
+    @apply not-sr-only fixed left-4 top-4 z-[100] rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white;
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /*  Typography hierarchy (8 shared styles)                                */
+  /* ---------------------------------------------------------------------- */
+
+  /* 1 — Hero / landing display */
+  .type-display {
+    @apply text-4xl font-extrabold tracking-tight text-ink sm:text-5xl lg:text-6xl;
+  }
+
+  /* 2 — Page title */
+  .type-page-title {
+    @apply text-2xl font-bold tracking-tight text-ink sm:text-3xl;
+  }
+
+  /* 3 — Section heading */
+  .type-section-title {
+    @apply text-lg font-bold tracking-tight text-ink;
+  }
+
+  /* 4 — Card / subsection title */
+  .type-card-title {
+    @apply text-base font-semibold text-ink;
+  }
+
+  /* 5 — Body copy */
+  .type-body {
+    @apply text-sm leading-relaxed text-ink-secondary;
+  }
+
+  /* 6 — Supporting / helper copy */
+  .type-body-sm {
+    @apply text-xs leading-relaxed text-ink-muted;
+  }
+
+  /* 7 — Eyebrow / form label / metadata label */
+  .type-label {
+    @apply text-xs font-semibold uppercase tracking-wider text-ink-muted;
+  }
+
+  /* 8 — Monospace code / numeric data */
+  .type-code {
+    @apply font-mono text-xs tabular-nums;
   }
 }
 

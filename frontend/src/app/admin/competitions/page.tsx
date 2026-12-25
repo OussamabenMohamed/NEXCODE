@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  CheckCircle2,
   Eye,
   EyeOff,
   Pencil,
@@ -15,7 +14,19 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { Badge, Card } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  LoadingState,
+  PageHeader,
+  TableContainer,
+  buttonClasses,
+} from "@/components/ui";
+import { ConfirmDialog } from "@/components/dialog";
+import { Input, Textarea } from "@/components/form";
 import { adminCompetitionsApi, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { CompetitionPublic, CompetitionStatus, RegistrationAdminItem } from "@/types/competition";
@@ -76,7 +87,11 @@ export default function AdminCompetitionsPage() {
   const [editDescription, setEditDescription] = useState("");
   const [editRules, setEditRules] = useState("");
 
-  // Registrations modal/drawer
+  // Delete confirmation
+  const [deleteTarget, setDeleteTarget] = useState<CompetitionPublic | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Registrations drawer
   const [selectedComp, setSelectedComp] = useState<CompetitionPublic | null>(null);
   const [registrations, setRegistrations] = useState<RegistrationAdminItem[]>([]);
   const [loadingRegs, setLoadingRegs] = useState(false);
@@ -180,21 +195,22 @@ export default function AdminCompetitionsPage() {
     setEditingId(null);
   };
 
-  const handleDelete = async (comp: CompetitionPublic) => {
-    if (!token) return;
-    const confirmed = window.confirm(
-      `Delete "${comp.title}" permanently?\n\nThis removes its problems, registrations, submissions, progress, leaderboard, and integrity events. Audit logs are kept. This cannot be undone.`,
-    );
-    if (!confirmed) return;
+  const handleDelete = async () => {
+    if (!token || !deleteTarget) return;
+    setDeleting(true);
     setError(null);
     setNotice(null);
     try {
-      await adminCompetitionsApi.remove(token, comp.id);
-      setCompetitions((prev) => prev.filter((c) => c.id !== comp.id));
-      if (selectedComp?.id === comp.id) setSelectedComp(null);
-      setNotice(`Deleted competition "${comp.title}".`);
+      await adminCompetitionsApi.remove(token, deleteTarget.id);
+      setCompetitions((prev) => prev.filter((c) => c.id !== deleteTarget.id));
+      if (selectedComp?.id === deleteTarget.id) setSelectedComp(null);
+      setNotice(`Deleted competition "${deleteTarget.title}".`);
+      setDeleteTarget(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to delete the competition.");
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -215,177 +231,128 @@ export default function AdminCompetitionsPage() {
 
   if (loading || !user || !isStaff) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-12">
-        <Card>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Checking permissions...</p>
-        </Card>
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <LoadingState message="Checking permissions..." />
       </div>
     );
   }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link
-            href="/admin"
-            className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Admin Dashboard
-          </Link>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Competition Management
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Create contests (visible to players immediately), start/end live sessions, and inspect
-            participant registrations.
-          </p>
-        </div>
-      </div>
+      <Link
+        href="/admin"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-sm text-xs font-semibold text-brand-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        Back to Admin Dashboard
+      </Link>
+      <PageHeader
+        className="mb-8"
+        title="Competition Management"
+        description="Create contests (visible to players immediately), start/end live sessions, and inspect participant registrations."
+      />
 
       {error && (
-        <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200">
+        <Alert variant="danger" className="mb-5">
           {error}
-        </div>
+        </Alert>
       )}
 
       {notice && (
-        <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{notice}</span>
-        </div>
+        <Alert variant="success" className="mb-5">
+          {notice}
+        </Alert>
       )}
 
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Create Competition Form */}
         <Card className="lg:col-span-5">
           <div className="mb-4 flex items-center gap-2">
-            <Plus className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              Create Competition
-            </h2>
+            <Plus className="h-5 w-5 text-brand-fg" aria-hidden="true" />
+            <h2 className="type-section-title">Create Competition</h2>
           </div>
 
           <form onSubmit={handleCreate} className="space-y-4">
-            <div>
-              <label htmlFor="compTitle" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                Title
-              </label>
-              <input
-                id="compTitle"
-                type="text"
-                required
-                minLength={3}
-                value={title}
-                onChange={(e) => handleTitleChange(e.target.value)}
-                placeholder="Freshmen Coding Sprint 2026"
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              />
-            </div>
+            <Input
+              id="compTitle"
+              type="text"
+              label="Title"
+              required
+              minLength={3}
+              value={title}
+              onChange={(e) => handleTitleChange(e.target.value)}
+              placeholder="Freshmen Coding Sprint 2026"
+            />
 
-            <div>
-              <label htmlFor="compSlug" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                Slug
-              </label>
-              <input
-                id="compSlug"
-                type="text"
-                required
-                minLength={3}
-                value={slug}
-                onChange={(e) => {
-                  setSlugEdited(true);
-                  setSlug(e.target.value);
-                }}
-                placeholder="freshmen-coding-sprint-2026"
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              />
-            </div>
+            <Input
+              id="compSlug"
+              type="text"
+              label="Slug"
+              required
+              minLength={3}
+              value={slug}
+              onChange={(e) => {
+                setSlugEdited(true);
+                setSlug(e.target.value);
+              }}
+              placeholder="freshmen-coding-sprint-2026"
+              className="font-mono"
+            />
 
-            <div>
-              <label htmlFor="compDesc" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                Description
-              </label>
-              <textarea
-                id="compDesc"
-                required
-                minLength={10}
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Beginner-friendly individual coding challenge for university students."
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              />
-            </div>
+            <Textarea
+              id="compDesc"
+              label="Description"
+              required
+              minLength={10}
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Beginner-friendly individual coding challenge for university students."
+            />
 
-            <div>
-              <label htmlFor="compRules" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                Rules
-              </label>
-              <textarea
-                id="compRules"
-                required
-                minLength={10}
-                rows={2}
-                value={rules}
-                onChange={(e) => setRules(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              />
-            </div>
+            <Textarea
+              id="compRules"
+              label="Rules"
+              required
+              minLength={10}
+              rows={2}
+              value={rules}
+              onChange={(e) => setRules(e.target.value)}
+            />
 
-            <div>
-              <label htmlFor="compStart" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                Scheduled Start Time
-              </label>
-              <input
-                id="compStart"
-                type="datetime-local"
-                required
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              />
-            </div>
+            <Input
+              id="compStart"
+              type="datetime-local"
+              label="Scheduled Start Time"
+              required
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+            />
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="compDur" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
-                  Duration (min)
-                </label>
-                <input
-                  id="compDur"
-                  type="number"
-                  min={10}
-                  max={360}
-                  value={durationMinutes}
-                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                />
-              </div>
-              <div>
-                <label htmlFor="compProbDur" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
-                  Problem timer (sec)
-                </label>
-                <input
-                  id="compProbDur"
-                  type="number"
-                  min={60}
-                  max={3600}
-                  value={problemDurationSeconds}
-                  onChange={(e) => setProblemDurationSeconds(Number(e.target.value))}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                />
-              </div>
+              <Input
+                id="compDur"
+                type="number"
+                label="Duration (min)"
+                min={10}
+                max={360}
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(Number(e.target.value))}
+              />
+              <Input
+                id="compProbDur"
+                type="number"
+                label="Problem timer (sec)"
+                min={60}
+                max={3600}
+                value={problemDurationSeconds}
+                onChange={(e) => setProblemDurationSeconds(Number(e.target.value))}
+              />
             </div>
 
-            <button
-              type="submit"
-              disabled={creating}
-              className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
-            >
+            <Button type="submit" fullWidth loading={creating} className="mt-2">
               {creating ? "Creating..." : "Create Competition"}
-            </button>
+            </Button>
           </form>
         </Card>
 
@@ -393,101 +360,95 @@ export default function AdminCompetitionsPage() {
         <div className="space-y-5 lg:col-span-7">
           {fetching ? (
             <Card>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Loading competitions...</p>
+              <LoadingState card={false} message="Loading competitions..." className="py-6" />
             </Card>
           ) : competitions.length === 0 ? (
             <Card>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                No competitions created yet. Use the form on the left to create one.
-              </p>
+              <EmptyState
+                title="No competitions yet"
+                description="Use the form on the left to create one."
+              />
             </Card>
           ) : (
             competitions.map((comp) => (
               <Card key={comp.id}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={STATUS_BADGE[comp.status]}>{comp.status}</Badge>
                       <Badge variant={comp.is_published ? "success" : "neutral"}>
                         {comp.is_published ? "Published" : "Hidden"}
                       </Badge>
-                      <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                        /{comp.slug}
-                      </span>
+                      <span className="font-mono text-xs text-ink-muted">/{comp.slug}</span>
                     </div>
 
                     {editingId === comp.id ? (
                       <div className="mt-3 space-y-2">
-                        <input
+                        <Input
                           type="text"
+                          aria-label="Competition title"
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value)}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                         />
-                        <textarea
+                        <Textarea
                           rows={2}
+                          aria-label="Competition description"
                           value={editDescription}
                           onChange={(e) => setEditDescription(e.target.value)}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                         />
-                        <textarea
+                        <Textarea
                           rows={4}
+                          aria-label="Competition rules"
                           value={editRules}
                           onChange={(e) => setEditRules(e.target.value)}
-                          aria-label="Competition rules"
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                         />
                         <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleSaveEdit(comp.id)}
-                            className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white"
-                          >
+                          <Button type="button" size="sm" onClick={() => handleSaveEdit(comp.id)}>
                             Save
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
+                            variant="secondary"
+                            size="sm"
                             onClick={() => setEditingId(null)}
-                            className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium dark:border-slate-700"
                           >
                             Cancel
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ) : (
                       <>
-                        <h3 className="mt-2 text-lg font-bold text-slate-900 dark:text-white">
-                          {comp.title}
-                        </h3>
-                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                          {comp.description}
-                        </p>
+                        <h3 className="mt-2 type-section-title">{comp.title}</h3>
+                        <p className="mt-1 type-body">{comp.description}</p>
                       </>
                     )}
                   </div>
 
-                  <div className="text-right text-xs text-slate-500 dark:text-slate-400">
+                  <div className="text-right text-xs text-ink-muted">
                     <div>{comp.duration_minutes} min contest</div>
                     <div>{comp.problem_duration_seconds}s / problem</div>
-                    <div className="mt-1 font-semibold text-slate-700 dark:text-slate-200">
+                    <div className="mt-1 font-semibold text-ink-secondary">
                       {comp.registration_count} registered
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-                  <button
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     onClick={() => startEditing(comp)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
-                    <Pencil className="h-3.5 w-3.5" />
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Edit
-                  </button>
+                  </Button>
 
                   {comp.status !== "LIVE" && (
-                    <button
+                    <Button
                       type="button"
+                      variant="secondary"
+                      size="sm"
                       onClick={() =>
                         token &&
                         runAction(
@@ -500,25 +461,26 @@ export default function AdminCompetitionsPage() {
                             : `Published "${comp.title}".`,
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       {comp.is_published ? (
                         <>
-                          <EyeOff className="h-3.5 w-3.5" />
+                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
                           Unpublish
                         </>
                       ) : (
                         <>
-                          <Eye className="h-3.5 w-3.5" />
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                           Publish
                         </>
                       )}
-                    </button>
+                    </Button>
                   )}
 
                   {(comp.status === "DRAFT" || comp.status === "PUBLISHED") && (
-                    <button
+                    <Button
                       type="button"
+                      variant="success"
+                      size="sm"
                       onClick={() =>
                         token &&
                         runAction(
@@ -526,16 +488,17 @@ export default function AdminCompetitionsPage() {
                           `Competition "${comp.title}" is now LIVE.`,
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
                     >
-                      <Play className="h-3.5 w-3.5" />
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
                       Start Live
-                    </button>
+                    </Button>
                   )}
 
                   {comp.status === "LIVE" && (
-                    <button
+                    <Button
                       type="button"
+                      variant="danger"
+                      size="sm"
                       onClick={() =>
                         token &&
                         runAction(
@@ -543,50 +506,51 @@ export default function AdminCompetitionsPage() {
                           `Competition "${comp.title}" has ENDED.`,
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
                     >
-                      <Square className="h-3.5 w-3.5" />
+                      <Square className="h-3.5 w-3.5" aria-hidden="true" />
                       End Contest
-                    </button>
+                    </Button>
                   )}
 
                   <Link
                     href={`/admin/competitions/${comp.id}/problems`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className={buttonClasses({ variant: "secondary", size: "sm" })}
                   >
                     Problems
                   </Link>
                   <Link
                     href={`/admin/competitions/${comp.id}/integrity`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className={buttonClasses({ variant: "secondary", size: "sm" })}
                   >
                     Integrity
                   </Link>
                   <Link
                     href={`/admin/competitions/${comp.id}/results`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className={buttonClasses({ variant: "secondary", size: "sm" })}
                   >
                     Results
                   </Link>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="brandSoft"
+                    size="sm"
                     onClick={() => handleViewRegistrations(comp)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
                   >
-                    <Users className="h-3.5 w-3.5" />
+                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
                     Registrations ({comp.registration_count})
-                  </button>
+                  </Button>
 
                   {comp.status !== "LIVE" && (
-                    <button
+                    <Button
                       type="button"
-                      onClick={() => void handleDelete(comp)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-950"
+                      variant="dangerSoft"
+                      size="sm"
+                      onClick={() => setDeleteTarget(comp)}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Delete
-                    </button>
+                    </Button>
                   )}
                 </div>
               </Card>
@@ -595,66 +559,82 @@ export default function AdminCompetitionsPage() {
 
           {/* Registrations Drawer Card */}
           {selectedComp && (
-            <Card className="border-indigo-300 dark:border-indigo-800">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Registrations — {selectedComp.title}
-                </h3>
-                <button
+            <Card className="border-brand-soft-border">
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <h3 className="type-card-title">Registrations — {selectedComp.title}</h3>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setSelectedComp(null)}
-                  className="text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white"
                 >
                   Close
-                </button>
+                </Button>
               </div>
               {loadingRegs ? (
-                <p className="text-sm text-slate-500">Loading registrations...</p>
+                <LoadingState card={false} message="Loading registrations..." className="py-6" />
               ) : registrations.length === 0 ? (
-                <p className="text-sm text-slate-500">No participants registered yet.</p>
+                <EmptyState
+                  title="No participants registered yet"
+                  description="Registrations will appear here as participants join."
+                />
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 uppercase text-slate-500 dark:border-slate-800">
+                <TableContainer className="sm:mx-0 sm:px-0">
+                  <table className="w-full min-w-[560px] text-left text-xs">
+                    <thead className="border-b border-line uppercase text-ink-muted">
                       <tr>
-                        <th className="py-2 pr-3">Participant</th>
-                        <th className="py-2 pr-3">University</th>
-                        <th className="py-2 pr-3">Status</th>
-                        <th className="py-2 pr-3">AI warnings</th>
-                        <th className="py-2">Remaining</th>
+                        <th scope="col" className="py-2 pr-3 font-semibold">
+                          Participant
+                        </th>
+                        <th scope="col" className="py-2 pr-3 font-semibold">
+                          University
+                        </th>
+                        <th scope="col" className="py-2 pr-3 font-semibold">
+                          Status
+                        </th>
+                        <th scope="col" className="py-2 pr-3 font-semibold">
+                          AI warnings
+                        </th>
+                        <th scope="col" className="py-2 font-semibold">
+                          Remaining
+                        </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-line">
                       {registrations.map((r) => (
                         <tr key={r.id}>
-                          <td className="py-2 pr-3">
-                            <div className="font-semibold text-slate-900 dark:text-white">
-                              {r.full_name}
-                            </div>
-                            <div className="font-mono text-slate-500">@{r.username}</div>
+                          <td className="py-2.5 pr-3">
+                            <div className="font-semibold text-ink">{r.full_name}</div>
+                            <div className="font-mono text-ink-muted">@{r.username}</div>
                           </td>
-                          <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">
+                          <td className="py-2.5 pr-3 text-ink-secondary">
                             {r.university} ({r.class_name})
                           </td>
-                          <td className="py-2 pr-3">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Badge variant={r.is_banned ? "danger" : r.status === "IN_PROGRESS" ? "success" : "neutral"}>
-                                {r.is_banned ? "BANNED" : r.status}
-                              </Badge>
-                            </div>
+                          <td className="py-2.5 pr-3">
+                            <Badge
+                              variant={
+                                r.is_banned
+                                  ? "danger"
+                                  : r.status === "IN_PROGRESS"
+                                    ? "success"
+                                    : "neutral"
+                              }
+                            >
+                              {r.is_banned ? "BANNED" : r.status}
+                            </Badge>
                           </td>
-                          <td className="py-2 pr-3">
+                          <td className="py-2.5 pr-3">
                             <span
                               className={`font-mono tabular-nums ${
                                 r.ai_warnings > 0
-                                  ? "font-semibold text-rose-600 dark:text-rose-400"
-                                  : "text-slate-600 dark:text-slate-300"
+                                  ? "font-semibold text-danger-fg"
+                                  : "text-ink-secondary"
                               }`}
                             >
                               {r.ai_warnings} / 2
                             </span>
                           </td>
-                          <td className="py-2 font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                          <td className="py-2.5 font-mono tabular-nums text-ink">
                             {r.remaining_seconds !== null && r.remaining_seconds !== undefined
                               ? `${Math.floor(r.remaining_seconds / 60)}m ${r.remaining_seconds % 60}s`
                               : "Not started"}
@@ -663,12 +643,24 @@ export default function AdminCompetitionsPage() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableContainer>
               )}
             </Card>
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        onConfirm={() => void handleDelete()}
+        title={deleteTarget ? `Delete "${deleteTarget.title}" permanently?` : "Delete competition"}
+        description="This removes its problems, registrations, submissions, progress, leaderboard, and integrity events. Audit logs are kept. This cannot be undone."
+        confirmLabel={deleting ? "Deleting..." : "Delete competition"}
+        loading={deleting}
+      >
+        <Alert variant="warning">This action cannot be undone.</Alert>
+      </ConfirmDialog>
     </div>
   );
 }

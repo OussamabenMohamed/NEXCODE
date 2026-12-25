@@ -36,24 +36,24 @@ export function PointsMeter({
     <div aria-live="off">
       <div className="flex items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Points if accepted now</p>
+          <p className="type-body-sm font-medium">Points if accepted now</p>
           <p
             className={`font-mono text-4xl font-bold tabular-nums tracking-tight ${
               expired
-                ? "text-slate-400 dark:text-slate-600"
+                ? "text-ink-muted"
                 : urgent
-                  ? "text-rose-600 dark:text-rose-400"
-                  : "text-slate-900 dark:text-white"
+                  ? "text-danger-fg"
+                  : "text-ink"
             }`}
           >
             {available}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Problem time left</p>
+          <p className="type-body-sm font-medium">Problem time left</p>
           <p
             className={`font-mono text-2xl font-semibold tabular-nums ${
-              urgent ? "text-rose-600 dark:text-rose-400" : "text-slate-800 dark:text-slate-100"
+              urgent ? "text-danger-fg" : "text-ink"
             }`}
           >
             {clock(remaining)}
@@ -75,23 +75,21 @@ export function PointsMeter({
           const tier = maxPoints - STEP_POINTS * i;
           return (
             <div key={i} className="min-w-0">
-              <div className="h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+              <div className="h-2.5 overflow-hidden rounded-full bg-surface-muted">
                 <div
                   className={`h-full rounded-full transition-[width] duration-1000 ease-linear motion-reduce:transition-none ${
                     i === minute && !expired
                       ? urgent
-                        ? "bg-rose-500"
-                        : "bg-indigo-500"
-                      : "bg-indigo-300 dark:bg-indigo-700"
+                        ? "bg-danger"
+                        : "bg-brand-500"
+                      : "bg-brand-soft-border"
                   }`}
                   style={{ width: `${fill * 100}%` }}
                 />
               </div>
               <p
                 className={`mt-1 text-center font-mono text-[11px] tabular-nums ${
-                  i === minute && !expired
-                    ? "font-semibold text-slate-700 dark:text-slate-200"
-                    : "text-slate-400 dark:text-slate-500"
+                  i === minute && !expired ? "font-semibold text-ink" : "text-ink-muted"
                 }`}
               >
                 {tier}
@@ -100,7 +98,7 @@ export function PointsMeter({
           );
         })}
       </div>
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+      <p className="mt-1 type-body-sm">
         {expired
           ? "Time is up for this problem. The next one is unlocking."
           : available <= STEP_POINTS

@@ -4,17 +4,17 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Trophy } from "lucide-react";
-import { Card } from "@/components/ui";
+import { Alert, Card, EmptyState, LoadingState, PageHeader, TableContainer } from "@/components/ui";
 import { competitionsApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { type ConnectionStatus, useLiveLeaderboard } from "@/hooks/use-live-leaderboard";
 import type { CompetitionPublic } from "@/types/competition";
 
 const STATUS_COPY: Record<ConnectionStatus, { label: string; dot: string }> = {
-  connecting: { label: "Connecting…", dot: "bg-slate-400" },
-  live: { label: "Live", dot: "bg-emerald-500" },
-  reconnecting: { label: "Reconnecting…", dot: "bg-amber-500" },
-  polling: { label: "Updating every 5 s", dot: "bg-amber-500" },
+  connecting: { label: "Connecting…", dot: "bg-ink-muted" },
+  live: { label: "Live", dot: "bg-success" },
+  reconnecting: { label: "Reconnecting…", dot: "bg-warning" },
+  polling: { label: "Updating every 5 s", dot: "bg-warning" },
 };
 
 export default function LeaderboardPage() {
@@ -48,70 +48,108 @@ export default function LeaderboardPage() {
   const s = STATUS_COPY[status];
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{comp?.title ?? "Competition"}</p>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            <Trophy className="h-6 w-6 text-amber-500" aria-hidden />
+      <PageHeader
+        className="mb-0"
+        eyebrow={comp?.title ?? "Competition"}
+        title={
+          <span className="flex items-center gap-2">
+            <Trophy className="h-6 w-6 text-warning" aria-hidden="true" />
             Leaderboard
-          </h1>
-        </div>
-        <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300" role="status">
-          <span className={`h-2 w-2 rounded-full ${s.dot} ${status === "live" ? "animate-pulse motion-reduce:animate-none" : ""}`} aria-hidden />
-          {s.label}
-          {updatedAt && <span className="text-xs text-slate-500">Updated {updatedAt.toLocaleTimeString()}</span>}
-        </p>
-      </div>
-      {error && <p role="alert" className="mt-3 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+          </span>
+        }
+        actions={
+          <p className="flex items-center gap-2 text-sm text-ink-secondary" role="status">
+            <span
+              className={`h-2 w-2 rounded-full ${s.dot} ${
+                status === "live" ? "animate-pulse motion-reduce:animate-none" : ""
+              }`}
+              aria-hidden="true"
+            />
+            {s.label}
+            {updatedAt && (
+              <span className="type-body-sm">Updated {updatedAt.toLocaleTimeString()}</span>
+            )}
+          </p>
+        }
+      />
+      {error && (
+        <Alert variant="danger" className="mt-4">
+          {error}
+        </Alert>
+      )}
 
-      <Card className="mt-6 !p-0">
+      <Card className="mt-6" padding="none">
         {entries === null ? (
-          <p className="p-6 text-sm text-slate-500">Loading standings…</p>
+          <LoadingState message="Loading standings..." className="py-8" />
         ) : entries.length === 0 ? (
-          <p className="p-6 text-sm text-slate-500 dark:text-slate-400">No one has started yet. Standings appear as participants begin.</p>
+          <EmptyState
+            title="No one has started yet"
+            description="Standings appear as participants begin."
+          />
         ) : (
-          <table className="w-full text-left">
-            <caption className="sr-only">Ranking by score; ties go to whoever reached the score first</caption>
-            <thead>
-              <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                <th scope="col" className="w-16 px-5 py-3 font-medium">Rank</th>
-                <th scope="col" className="px-5 py-3 font-medium">Participant</th>
-                <th scope="col" className="w-28 px-5 py-3 text-right font-medium">Solved</th>
-                <th scope="col" className="w-28 px-5 py-3 text-right font-medium">Score</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((e) => {
-                const me = user?.username === e.username;
-                return (
-                  <tr
-                    key={e.username}
-                    aria-current={me ? "true" : undefined}
-                    className={`border-b border-slate-100 transition-colors duration-700 last:border-0 dark:border-slate-800/70 ${
-                      changed.has(e.username)
-                        ? "bg-emerald-50 dark:bg-emerald-950/40"
-                        : me
-                          ? "bg-indigo-50/70 dark:bg-indigo-950/30"
-                          : ""
-                    }`}
-                  >
-                    <td className="px-5 py-3 font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-white">{e.rank}</td>
-                    <td className="px-5 py-3 text-sm font-medium text-slate-900 dark:text-slate-100">
-                      @{e.username}
-                      {me && <span className="ml-2 text-xs font-normal text-indigo-600 dark:text-indigo-400">you</span>}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono text-sm tabular-nums text-slate-600 dark:text-slate-300">{e.solved_count}</td>
-                    <td className="px-5 py-3 text-right font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-white">{e.total_score}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <TableContainer className="sm:mx-0 sm:px-0">
+            <table className="w-full text-left">
+              <caption className="sr-only">
+                Ranking by score; ties go to whoever reached the score first
+              </caption>
+              <thead>
+                <tr className="border-b border-line text-xs text-ink-muted">
+                  <th scope="col" className="w-16 px-5 py-3 font-semibold">
+                    Rank
+                  </th>
+                  <th scope="col" className="px-5 py-3 font-semibold">
+                    Participant
+                  </th>
+                  <th scope="col" className="w-28 px-5 py-3 text-right font-semibold">
+                    Solved
+                  </th>
+                  <th scope="col" className="w-28 px-5 py-3 text-right font-semibold">
+                    Score
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((e) => {
+                  const me = user?.username === e.username;
+                  return (
+                    <tr
+                      key={e.username}
+                      aria-current={me ? "true" : undefined}
+                      className={`border-b border-line transition-colors duration-700 last:border-0 ${
+                        changed.has(e.username)
+                          ? "bg-success-soft"
+                          : me
+                            ? "bg-brand-soft/70"
+                            : ""
+                      }`}
+                    >
+                      <td className="px-5 py-3 font-mono text-lg font-bold tabular-nums text-ink">
+                        {e.rank}
+                      </td>
+                      <td className="px-5 py-3 text-sm font-medium text-ink">
+                        @{e.username}
+                        {me && <span className="ml-2 text-xs font-normal text-brand-fg">you</span>}
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono text-sm tabular-nums text-ink-secondary">
+                        {e.solved_count}
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono text-lg font-bold tabular-nums text-ink">
+                        {e.total_score}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableContainer>
         )}
       </Card>
-      <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+      <p className="mt-3 type-body-sm">
         Ties go to whoever reached their score first.{" "}
-        <Link href={`/competition/${competitionId}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+        <Link
+          href={`/competition/${competitionId}`}
+          className="rounded-sm font-medium text-brand-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+        >
           Back to the competition
         </Link>
       </p>

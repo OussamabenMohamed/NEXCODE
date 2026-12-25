@@ -45,22 +45,22 @@ export function VerdictPanel({ sub }: { sub: SubmissionPublic }) {
       <div className="flex flex-wrap items-center gap-2">
         <VerdictBadge status={sub.status} />
         {done && sub.total_tests > 0 && (
-          <span className="text-xs text-slate-500 dark:text-slate-400">
+          <span className="type-body-sm">
             {sub.passed_tests}/{sub.total_tests} tests passed
             {sub.time_ms != null && `, ${sub.time_ms} ms`}
             {sub.memory_kb != null && `, ${Math.round(sub.memory_kb / 1024)} MB`}
           </span>
         )}
         {sub.status === "ACCEPTED" && (
-          <span className="ml-auto font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">
+          <span className="ml-auto font-mono text-sm font-bold text-success-fg">
             +{sub.points_awarded}
           </span>
         )}
       </div>
-      {sub.message && <p className="text-sm text-slate-700 dark:text-slate-300">{sub.message}</p>}
-      {HINT[sub.status] && <p className="text-xs text-slate-500 dark:text-slate-400">{HINT[sub.status]}</p>}
+      {sub.message && <p className="text-sm text-ink-secondary">{sub.message}</p>}
+      {HINT[sub.status] && <p className="type-body-sm">{HINT[sub.status]}</p>}
       {sub.compile_output && (
-        <pre className="max-h-48 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-xs text-rose-200">
+        <pre className="max-h-48 overflow-auto rounded-lg border border-danger-border bg-danger-soft p-3 font-mono text-xs text-danger-fg">
           {sub.compile_output}
         </pre>
       )}

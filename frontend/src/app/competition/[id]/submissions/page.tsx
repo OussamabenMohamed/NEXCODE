@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Card } from "@/components/ui";
+import { Alert, Card, EmptyState, LoadingState } from "@/components/ui";
 import { VerdictBadge, VerdictPanel } from "@/components/verdict";
 import { ApiError, submissionsApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -46,42 +46,58 @@ export default function SubmissionHistoryPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      <Link href={`/competition/${competitionId}`} className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
+      <Link
+        href={`/competition/${competitionId}`}
+        className="rounded-sm text-sm font-medium text-brand-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+      >
         Back to the competition
       </Link>
-      <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">My submissions</h1>
-      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Newest first. Select one to see its code and result.</p>
-      {error && <p role="alert" className="mt-4 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+      <h1 className="mt-2 type-page-title">My submissions</h1>
+      <p className="mt-1 type-body">Newest first. Select one to see its code and result.</p>
+      {error && (
+        <Alert variant="danger" className="mt-4">
+          {error}
+        </Alert>
+      )}
 
-      <Card className="mt-6 !p-0">
+      <Card className="mt-6" padding="none">
         {items === null ? (
-          <p className="p-6 text-sm text-slate-500">Loading…</p>
+          <LoadingState message="Loading submissions..." className="py-8" />
         ) : items.length === 0 ? (
-          <p className="p-6 text-sm text-slate-500 dark:text-slate-400">
-            No submissions yet. Your attempts will appear here after you press Submit.
-          </p>
+          <EmptyState
+            title="No submissions yet"
+            description="Your attempts will appear here after you press Submit."
+          />
         ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-line">
             {items.map((sub) => (
               <li key={sub.id}>
                 <button
                   type="button"
                   onClick={() => view(sub)}
                   aria-expanded={open?.id === sub.id}
-                  className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                  className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-left transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
                 >
-                  <span className="w-20 font-mono text-sm text-slate-500">Problem {sub.problem_position + 1}</span>
+                  <span className="w-20 font-mono text-sm text-ink-muted">
+                    Problem {sub.problem_position + 1}
+                  </span>
                   <VerdictBadge status={sub.status} />
-                  <span className="text-sm text-slate-600 dark:text-slate-300">{LANGUAGE_BY_ID[sub.language]?.label ?? sub.language}</span>
-                  <span className="ml-auto font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+                  <span className="text-sm text-ink-secondary">
+                    {LANGUAGE_BY_ID[sub.language]?.label ?? sub.language}
+                  </span>
+                  <span className="ml-auto font-mono text-sm tabular-nums text-ink">
                     {sub.status === "ACCEPTED" ? `+${sub.points_awarded}` : ""}
                   </span>
-                  <span className="w-20 text-right text-xs text-slate-500">{new Date(sub.submitted_at).toLocaleTimeString()}</span>
+                  <span className="w-20 text-right text-xs text-ink-muted">
+                    {new Date(sub.submitted_at).toLocaleTimeString()}
+                  </span>
                 </button>
                 {open?.id === sub.id && (
-                  <div className="space-y-3 border-t border-slate-100 bg-slate-50 px-5 py-4 dark:border-slate-800 dark:bg-slate-950/40">
+                  <div className="space-y-3 border-t border-line bg-surface-muted px-5 py-4">
                     <VerdictPanel sub={open} />
-                    <pre className="max-h-96 overflow-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">{open.source_code}</pre>
+                    <pre className="max-h-96 overflow-auto rounded-lg border border-line bg-surface-muted p-3 font-mono text-xs text-ink">
+                      {open.source_code}
+                    </pre>
                   </div>
                 )}
               </li>

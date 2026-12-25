@@ -3,9 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Clock, Eraser, History, Lock, Maximize, Send, ShieldCheck, Trophy } from "lucide-react";
+import { CheckCircle2, Clock, Eraser, History, Lock, Maximize, Send, ShieldCheck, Trophy } from "lucide-react";
 import type { OnMount } from "@monaco-editor/react";
-import { Badge, Card } from "@/components/ui";
+import { Alert, Badge, Button, Card, LoadingState, buttonClasses } from "@/components/ui";
+import { Dialog } from "@/components/dialog";
+import { Tooltip } from "@/components/tooltip";
 import { CodeEditor } from "@/components/code-editor";
 import { PointsMeter } from "@/components/points-meter";
 import { VerdictPanel } from "@/components/verdict";
@@ -69,12 +71,12 @@ function Timeline({ items, current }: { items: TimelineItem[]; current?: number 
             aria-current={isCurrent ? "step" : undefined}
             className={`flex h-7 min-w-7 items-center justify-center rounded-lg px-1.5 font-mono text-xs font-semibold tabular-nums ${
               t.status === "SOLVED"
-                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                ? "bg-success-soft text-success-fg"
                 : t.status === "EXPIRED"
-                  ? "bg-slate-100 text-slate-400 line-through dark:bg-slate-800 dark:text-slate-500"
+                  ? "bg-surface-muted text-ink-muted line-through"
                   : isCurrent
-                    ? "bg-indigo-600 text-white ring-2 ring-indigo-300 dark:ring-indigo-800"
-                    : "border border-dashed border-slate-300 text-slate-400 dark:border-slate-700 dark:text-slate-600"
+                    ? "bg-brand-600 text-white ring-2 ring-brand-soft-border"
+                    : "border border-dashed border-line-strong text-ink-muted"
             }`}
           >
             {t.position + 1}
@@ -89,8 +91,8 @@ function TextBlock({ title, body }: { title: string; body: string }) {
   if (!body.trim()) return null;
   return (
     <section className="mt-6">
-      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{title}</h3>
-      <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-300">{body}</p>
+      <h3 className="type-card-title">{title}</h3>
+      <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-ink-secondary">{body}</p>
     </section>
   );
 }
@@ -300,11 +302,14 @@ export default function CompetitionWorkspacePage() {
   const sessionUrgent = sessionRemaining > 0 && sessionRemaining <= 600;
   const header = useMemo(
     () => (
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-slate-200 pb-4 dark:border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-line pb-4">
         <div className="min-w-0">
-          <p className="truncate text-sm text-slate-500 dark:text-slate-400">
-            {comp?.title ?? "Competition"}
-            <Link href={`/leaderboard/${competitionId}`} className="ml-3 font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 truncate text-sm text-ink-muted">
+            <span className="truncate">{comp?.title ?? "Competition"}</span>
+            <Link
+              href={`/leaderboard/${competitionId}`}
+              className="rounded-sm font-medium text-brand-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+            >
               Leaderboard
             </Link>
           </p>
@@ -313,23 +318,23 @@ export default function CompetitionWorkspacePage() {
         {ws && ws.state !== "NOT_STARTED" && (
           <dl className="flex items-center gap-6">
             <div>
-              <dt className="text-xs text-slate-500 dark:text-slate-400">Score</dt>
-              <dd className="font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">{ws.total_score}</dd>
+              <dt className="type-label">Score</dt>
+              <dd className="font-mono text-xl font-bold tabular-nums text-ink">{ws.total_score}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500 dark:text-slate-400">Solved</dt>
-              <dd className="font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+              <dt className="type-label">Solved</dt>
+              <dd className="font-mono text-xl font-bold tabular-nums text-ink">
                 {ws.solved_count}/{ws.total_problems}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500 dark:text-slate-400">Contest time left</dt>
+              <dt className="type-label">Contest time left</dt>
               <dd
                 className={`flex items-center gap-1.5 font-mono text-xl font-bold tabular-nums ${
-                  sessionUrgent ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-white"
+                  sessionUrgent ? "text-danger-fg" : "text-ink"
                 }`}
               >
-                <Clock className="h-4 w-4" aria-hidden />
+                <Clock className="h-4 w-4" aria-hidden="true" />
                 {formatHms(sessionRemaining)}
               </dd>
             </div>
@@ -343,9 +348,7 @@ export default function CompetitionWorkspacePage() {
   if (loading || !user || (!ws && !error)) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <Card>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Loading your workspace…</p>
-        </Card>
+        <LoadingState message="Loading your workspace…" />
       </div>
     );
   }
@@ -354,18 +357,23 @@ export default function CompetitionWorkspacePage() {
     return (
       <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
         <Card>
-          <p className="font-semibold text-slate-900 dark:text-white">
-            {isBanned ? "You are banned from this competition" : "The workspace couldn&apos;t be opened"}
-          </p>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {isBanned
-              ? myRegistration?.ban_reason ||
-                "A second AI watermark detection removed your access to this competition."
-              : error}
-          </p>
-          <Link href="/dashboard" className="mt-4 inline-block text-sm font-semibold text-indigo-600 dark:text-indigo-400">
-            Back to dashboard
-          </Link>
+          <Alert
+            variant="warning"
+            title={isBanned ? "You are banned from this competition" : "The workspace couldn't be opened"}
+          >
+            <p>
+              {isBanned
+                ? myRegistration?.ban_reason ||
+                  "A second AI watermark detection removed your access to this competition."
+                : error}
+            </p>
+            <Link
+              href="/dashboard"
+              className={buttonClasses({ variant: "secondary", size: "sm", className: "mt-4" })}
+            >
+              Back to dashboard
+            </Link>
+          </Alert>
         </Card>
       </div>
     );
@@ -374,22 +382,22 @@ export default function CompetitionWorkspacePage() {
   if (ws.state !== "ACTIVE" || !problem) {
     const copy = {
       NOT_STARTED: {
-        icon: <Clock className="h-6 w-6 text-indigo-500" aria-hidden />,
+        icon: <Clock className="h-6 w-6 text-brand-fg" aria-hidden="true" />,
         title: "Ready when you are",
         body: `Starting begins your personal ${comp?.duration_minutes ?? 90}-minute timer, and it can't be paused. Problems appear one at a time; each gives you ${Math.round(windowSeconds / 60)} minutes and loses 100 points per minute.`,
       },
       FINISHED_ALL: {
-        icon: <Trophy className="h-6 w-6 text-amber-500" aria-hidden />,
+        icon: <Trophy className="h-6 w-6 text-warning-fg" aria-hidden="true" />,
         title: "You've reached the end",
         body: "Every problem is either solved or its time has run out. Your score is final for this competition.",
       },
       TIME_UP: {
-        icon: <Clock className="h-6 w-6 text-rose-500" aria-hidden />,
+        icon: <Clock className="h-6 w-6 text-danger-fg" aria-hidden="true" />,
         title: "Your contest time is up",
         body: "Your timer has reached zero, so no more problems can be opened or submitted.",
       },
       CONTEST_ENDED: {
-        icon: <Lock className="h-6 w-6 text-slate-500" aria-hidden />,
+        icon: <Lock className="h-6 w-6 text-ink-muted" aria-hidden="true" />,
         title: "This competition has ended",
         body: "The organizers have closed the competition. Results are final.",
       },
@@ -400,35 +408,30 @@ export default function CompetitionWorkspacePage() {
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {header}
         {celebrate && (
-          <p role="status" className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-            <CheckCircle2 className="h-4 w-4" aria-hidden />
+          <Alert variant="success" className="mt-3">
             {celebrate}
-          </p>
+          </Alert>
         )}
         <div className="mx-auto mt-12 max-w-xl text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-muted">
             {copy.icon}
           </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{copy.title}</h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{copy.body}</p>
+          <h1 className="mt-4 type-page-title">{copy.title}</h1>
+          <p className="mt-2 type-body">{copy.body}</p>
           {ws.state === "NOT_STARTED" ? (
-            <button
-              type="button"
-              onClick={startSession}
-              disabled={starting}
-              className="mt-6 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-60"
-            >
+            <Button className="mt-6" size="lg" loading={starting} onClick={startSession}>
               {starting ? "Starting…" : "Start my timer"}
-            </button>
+            </Button>
           ) : (
-            <Link
-              href="/dashboard"
-              className="mt-6 inline-block rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
+            <Link href="/dashboard" className={buttonClasses({ variant: "secondary", size: "lg", className: "mt-6" })}>
               Back to dashboard
             </Link>
           )}
-          {error && <p className="mt-4 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+          {error && (
+            <Alert variant="danger" className="mt-4 text-left">
+              {error}
+            </Alert>
+          )}
         </div>
       </div>
     );
@@ -438,63 +441,62 @@ export default function CompetitionWorkspacePage() {
     <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
       {header}
       {aiWarnings > 0 && !isBanned && (
-        <div role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-200">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <span>
-            <strong>AI watermark warning {aiWarnings} of 2.</strong> Invisible AI-style characters
-            were detected in your code. One more detection bans you from this competition.
-          </span>
-        </div>
+        <Alert variant="warning" className="mt-3">
+          <strong>AI watermark warning {aiWarnings} of 2.</strong> Invisible AI-style characters were
+          detected in your code. One more detection bans you from this competition.
+        </Alert>
       )}
-      {integrity.require_fullscreen && !isFullscreen && (
-        <div role="dialog" aria-modal="true" aria-labelledby="fs-title" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-6 backdrop-blur-sm">
-          <div className="max-w-md rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-slate-900">
-            <Maximize className="mx-auto h-8 w-8 text-indigo-500" aria-hidden />
-            <h2 id="fs-title" className="mt-3 text-lg font-bold text-slate-900 dark:text-white">This competition runs in full screen</h2>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-              Your timers keep running. Leaving full screen is shared with the organizers.
-            </p>
-            <button
-              type="button"
-              autoFocus
-              onClick={() => void document.documentElement.requestFullscreen().catch(() => undefined)}
-              className="mt-5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
-            >
-              Enter full screen
-            </button>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={integrity.require_fullscreen && !isFullscreen}
+        onClose={() => undefined}
+        dismissible={false}
+        showCloseButton={false}
+        size="sm"
+        title="This competition runs in full screen"
+        description="Your timers keep running. Leaving full screen is shared with the organizers."
+        footer={
+          <Button
+            onClick={() => void document.documentElement.requestFullscreen().catch(() => undefined)}
+          >
+            <Maximize className="h-4 w-4" aria-hidden="true" />
+            Enter full screen
+          </Button>
+        }
+      >
+        <Alert variant="warning">
+          Full screen is required while the contest is active. This gate stays open until full
+          screen is enabled.
+        </Alert>
+      </Dialog>
       {celebrate && (
-        <p role="status" className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-          <CheckCircle2 className="h-4 w-4" aria-hidden />
+        <Alert variant="success" className="mt-3">
           {celebrate}
-        </p>
+        </Alert>
       )}
       {error && (
-        <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+        <Alert variant="danger" className="mt-3">
           {error} Retrying automatically.
-        </p>
+        </Alert>
       )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         {/* Problem statement */}
         <article className="min-w-0 lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto lg:pr-2">
-          <Card className="mb-5 !p-4 lg:hidden">
+          <Card className="mb-5 lg:hidden" padding="sm">
             <PointsMeter elapsedSeconds={elapsed} maxPoints={problem.max_points} windowSeconds={windowSeconds} />
           </Card>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm text-slate-500 dark:text-slate-400">
+            <span className="font-mono text-sm text-ink-muted">
               Problem {problem.position + 1} of {ws.total_problems}
             </span>
             <Badge variant={DIFFICULTY_BADGE[problem.difficulty]}>{problem.difficulty.toLowerCase()}</Badge>
           </div>
-          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{problem.title}</h1>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <h1 className="mt-1.5 type-page-title">{problem.title}</h1>
+          <p className="mt-1 type-body-sm">
             Time limit {problem.time_limit_ms / 1000}s, memory {Math.round(problem.memory_limit_kb / 1024)} MB
           </p>
 
-          <p className="mt-5 whitespace-pre-wrap text-[15px] leading-relaxed text-slate-800 dark:text-slate-200">
+          <p className="mt-5 whitespace-pre-wrap text-[15px] leading-relaxed text-ink-secondary">
             {problem.statement}
           </p>
           <TextBlock title="Input" body={problem.input_format} />
@@ -505,22 +507,22 @@ export default function CompetitionWorkspacePage() {
             <section className="mt-6 space-y-4">
               {problem.sample_tests.map((t, i) => (
                 <div key={i}>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Example {i + 1}</h3>
+                  <h3 className="type-card-title">Example {i + 1}</h3>
                   <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
                     <div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Input</p>
-                      <pre className="mt-1 overflow-x-auto rounded-lg bg-slate-100 p-3 font-mono text-sm text-slate-800 dark:bg-slate-900 dark:text-slate-200">
+                      <p className="type-body-sm">Input</p>
+                      <pre className="mt-1 overflow-x-auto rounded-lg bg-surface-muted p-3 font-mono text-sm text-ink">
                         {t.input || " "}
                       </pre>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Expected output</p>
-                      <pre className="mt-1 overflow-x-auto rounded-lg bg-slate-100 p-3 font-mono text-sm text-slate-800 dark:bg-slate-900 dark:text-slate-200">
+                      <p className="type-body-sm">Expected output</p>
+                      <pre className="mt-1 overflow-x-auto rounded-lg bg-surface-muted p-3 font-mono text-sm text-ink">
                         {t.expected_output}
                       </pre>
                     </div>
                   </div>
-                  {t.explanation && <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">{t.explanation}</p>}
+                  {t.explanation && <p className="mt-1.5 type-body">{t.explanation}</p>}
                 </div>
               ))}
             </section>
@@ -529,18 +531,21 @@ export default function CompetitionWorkspacePage() {
 
         {/* Points + editor */}
         <div className="flex min-w-0 flex-col gap-4">
-          <Card className="hidden !p-5 lg:block">
+          <Card className="hidden lg:block" padding="md">
             <PointsMeter elapsedSeconds={elapsed} maxPoints={problem.max_points} windowSeconds={windowSeconds} />
           </Card>
 
-          <div className="flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/80 lg:h-[calc(100vh-22rem)] lg:min-h-[460px]">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
-              <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+          <Card
+            padding="none"
+            className="flex min-h-[420px] flex-1 flex-col overflow-hidden lg:h-[calc(100vh-22rem)] lg:min-h-[460px]"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-3 py-2">
+              <label className="flex items-center gap-2 text-sm text-ink-secondary">
                 <span>Language</span>
                 <select
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as LanguageId)}
-                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="rounded-lg border border-line-strong bg-surface px-2 py-1 text-sm text-ink transition-colors focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   {LANGUAGES.map((l) => (
                     <option key={l.id} value={l.id}>
@@ -549,15 +554,10 @@ export default function CompetitionWorkspacePage() {
                   ))}
                 </select>
               </label>
-              <button
-                type="button"
-                onClick={submit}
-                disabled={submitting || !code.trim()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Send className="h-3.5 w-3.5" aria-hidden />
+              <Button type="button" size="sm" onClick={submit} disabled={submitting || !code.trim()} loading={submitting}>
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
                 {submitting ? "Judging…" : "Submit"}
-              </button>
+              </Button>
             </div>
             <div className="h-[440px] lg:h-auto lg:flex-1">
               <CodeEditor
@@ -569,47 +569,57 @@ export default function CompetitionWorkspacePage() {
               />
             </div>
             {(lastSub || submitError) && (
-              <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+              <div className="border-t border-line px-4 py-3">
                 {submitError ? (
-                  <div className="space-y-2">
-                    <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{submitError}</p>
+                  <Alert variant="danger">
+                    <p>{submitError}</p>
                     {hiddenChars && (
-                      <button
+                      <Button
                         type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="mt-2"
                         onClick={() => {
                           onCodeChange(removeHiddenCharacters(code));
                           setHiddenChars(null);
                           setSubmitError(null);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                       >
-                        <Eraser className="h-3.5 w-3.5" aria-hidden />
+                        <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
                         Remove hidden characters
-                      </button>
+                      </Button>
                     )}
-                  </div>
+                  </Alert>
                 ) : lastSub ? (
                   <VerdictPanel sub={lastSub} />
                 ) : null}
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200 px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-3 py-2 text-xs text-ink-muted">
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Saved in this browser as you type.
               </span>
-              <span className="inline-flex items-center gap-1.5" title="Organizers review these signals; nothing is decided automatically.">
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-                {user.role === "PARTICIPANT"
-                  ? "Tab switches are shared with organizers. Copy and paste are disabled."
-                  : "Staff testing mode: clipboard access is enabled."}
-              </span>
-              <Link href={`/competition/${competitionId}/submissions`} className="ml-auto inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline dark:text-indigo-400">
-                <History className="h-3.5 w-3.5" aria-hidden />
+              <Tooltip content="Organizers review these signals; nothing is decided automatically.">
+                <span
+                  tabIndex={0}
+                  className="inline-flex items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  {user.role === "PARTICIPANT"
+                    ? "Tab switches are shared with organizers. Copy and paste are disabled."
+                    : "Staff testing mode: clipboard access is enabled."}
+                </span>
+              </Tooltip>
+              <Link
+                href={`/competition/${competitionId}/submissions`}
+                className="ml-auto inline-flex items-center gap-1 rounded-sm font-medium text-brand-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              >
+                <History className="h-3.5 w-3.5" aria-hidden="true" />
                 My submissions
               </Link>
             </div>
-          </div>
+          </Card>
         </div>
       </div>
     </div>

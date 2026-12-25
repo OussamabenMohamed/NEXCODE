@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import React from "react";
 import type { OnMount } from "@monaco-editor/react";
 import { useTheme } from "@/components/theme-provider";
+import { Spinner } from "@/components/ui";
 
 // Monaco is served from /monaco/vs (copied from node_modules at install time),
 // so the editor works without any CDN.
@@ -16,7 +17,14 @@ const MonacoEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full items-center justify-center text-sm text-slate-500">Loading editor…</div>
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex h-full min-h-[240px] items-center justify-center gap-2.5 text-sm text-ink-muted"
+      >
+        <Spinner size="sm" label="Loading editor" decorative />
+        <span>Loading editor…</span>
+      </div>
     ),
   },
 );

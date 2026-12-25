@@ -1,23 +1,26 @@
 import Link from "next/link";
 import { Code2 } from "lucide-react";
 
+const footerLinkClasses =
+  "rounded-sm transition-colors hover:text-brand-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
+
 export function Footer() {
   return (
-    <footer className="border-t border-slate-200 bg-white/70 py-8 dark:border-slate-800 dark:bg-slate-950/70">
-      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-sm text-slate-600 dark:text-slate-400 sm:flex-row sm:px-6 lg:px-8">
+    <footer className="border-t border-line bg-surface/70 py-8">
+      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-sm text-ink-muted sm:flex-row sm:px-6 lg:px-8">
         <div className="flex items-center gap-2">
-          <Code2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-          <span className="font-semibold text-slate-800 dark:text-slate-200">NEXCODE</span>
+          <Code2 className="h-4 w-4 text-brand-fg" aria-hidden="true" />
+          <span className="font-semibold text-ink">NEXCODE</span>
           <span>— University Coding Competition Platform</span>
         </div>
         <div className="flex items-center gap-5">
-          <Link href="/rules" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+          <Link href="/rules" className={footerLinkClasses}>
             Competition Rules
           </Link>
-          <Link href="/register" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+          <Link href="/register" className={footerLinkClasses}>
             Register
           </Link>
-          <Link href="/login" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+          <Link href="/login" className={footerLinkClasses}>
             Sign in
           </Link>
         </div>

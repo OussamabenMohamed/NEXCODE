@@ -15,23 +15,22 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 const STORAGE_KEY = "nexcode-theme";
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  // The pre-hydration script in layout.tsx applies the real theme class before
+  // first paint. State syncs to it here so icons/labels stay consistent.
   const [theme, setThemeState] = useState<Theme>("dark");
 
   useEffect(() => {
-    const stored = window.localStorage.getItem(STORAGE_KEY) as Theme | null;
-    const preferred: Theme =
-      stored === "light" || stored === "dark"
-        ? stored
-        : window.matchMedia("(prefers-color-scheme: light)").matches
-          ? "light"
-          : "dark";
-    setThemeState(preferred);
-    document.documentElement.classList.toggle("dark", preferred === "dark");
+    const isDark = document.documentElement.classList.contains("dark");
+    setThemeState(isDark ? "dark" : "light");
   }, []);
 
   const setTheme = (next: Theme) => {
     setThemeState(next);
-    window.localStorage.setItem(STORAGE_KEY, next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      /* storage unavailable (private mode / quota): theme still applies for this session */
+    }
     document.documentElement.classList.toggle("dark", next === "dark");
   };
 

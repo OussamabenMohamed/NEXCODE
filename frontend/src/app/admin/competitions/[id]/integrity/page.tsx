@@ -3,15 +3,29 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Info } from "lucide-react";
-import { Badge, Card } from "@/components/ui";
+import { ArrowLeft, Info } from "lucide-react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  LoadingState,
+  PageHeader,
+} from "@/components/ui";
+import { Dialog } from "@/components/dialog";
+import { Input } from "@/components/form";
 import { ApiError, integrityApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { IntegritySettings } from "@/types/competition";
 import type { IntegrityEvent, ParticipantRisk, ReviewStatus, Severity } from "@/types/integrity";
 import type { SubmissionDetail } from "@/types/submission";
 
-const SEVERITY_BADGE: Record<Severity, "neutral" | "warning" | "danger"> = { LOW: "neutral", MEDIUM: "warning", HIGH: "danger" };
+const SEVERITY_BADGE: Record<Severity, "neutral" | "warning" | "danger"> = {
+  LOW: "neutral",
+  MEDIUM: "warning",
+  HIGH: "danger",
+};
 
 const EVENT_COPY: Record<string, string> = {
   TAB_HIDDEN: "Switched away from the tab",
@@ -43,7 +57,11 @@ function describe(ev: IntegrityEvent): string {
       return `shared with @${d.shared_browser_with}`;
     case "AI_WATERMARK": {
       const chars = d.characters as unknown as Record<string, number> | undefined;
-      const summary = chars ? Object.entries(chars).map(([k, v]) => `${v}× ${k}`).join(", ") : "";
+      const summary = chars
+        ? Object.entries(chars)
+            .map(([k, v]) => `${v}× ${k}`)
+            .join(", ")
+        : "";
       const warning = d.warning_count ? `warning ${d.warning_count}/2` : "";
       const banned = d.banned ? "banned" : "";
       return [summary, warning, banned].filter(Boolean).join(" — ");
@@ -64,14 +82,19 @@ export default function IntegrityReviewPage() {
   const [selected, setSelected] = useState<ParticipantRisk | null>(null);
   const [events, setEvents] = useState<IntegrityEvent[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const [compare, setCompare] = useState<[SubmissionDetail & { username: string }, SubmissionDetail & { username: string }] | null>(null);
+  const [compare, setCompare] = useState<
+    [SubmissionDetail & { username: string }, SubmissionDetail & { username: string }] | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      const [s, p] = await Promise.all([integrityApi.getSettings(token, competitionId), integrityApi.summary(token, competitionId)]);
+      const [s, p] = await Promise.all([
+        integrityApi.getSettings(token, competitionId),
+        integrityApi.summary(token, competitionId),
+      ]);
       setSettings(s);
       setPeople(p.items);
     } catch (err) {
@@ -96,7 +119,12 @@ export default function IntegrityReviewPage() {
   const review = async (ev: IntegrityEvent, status: ReviewStatus) => {
     if (!token) return;
     try {
-      const updated = await integrityApi.review(token, ev.id, status, notes[ev.id] ?? ev.review_notes);
+      const updated = await integrityApi.review(
+        token,
+        ev.id,
+        status,
+        notes[ev.id] ?? ev.review_notes,
+      );
       setEvents((list) => list.map((e) => (e.id === ev.id ? updated : e)));
       await load();
     } catch (err) {
@@ -127,75 +155,120 @@ export default function IntegrityReviewPage() {
     }
   };
 
-  if (loading || !user || !isStaff) return null;
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <LoadingState message="Loading integrity review..." />
+      </div>
+    );
+  }
+  if (!user || !isStaff) return null;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <Link href="/admin/competitions" className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
+      <Link
+        href="/admin/competitions"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-sm text-xs font-semibold text-brand-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
         Back to competitions
       </Link>
-      <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Integrity review</h1>
-      <p className="mt-1 flex max-w-3xl items-start gap-2 text-sm text-slate-600 dark:text-slate-400">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        These are signals, not proof. Shared rooms, slow laptops and simple problems all create false alarms. AI watermark
-        detections follow a two-strike policy (warning, then ban); everything else here is advisory and you decide what to do
-        after talking to the participant.
-      </p>
-      {error && <p role="alert" className="mt-4 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+      <PageHeader
+        className="mb-4"
+        title="Integrity review"
+        description={
+          <span className="flex max-w-3xl items-start gap-2">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              These are signals, not proof. Shared rooms, slow laptops and simple problems all
+              create false alarms. AI watermark detections follow a two-strike policy (warning,
+              then ban); everything else here is advisory and you decide what to do after talking
+              to the participant.
+            </span>
+          </span>
+        }
+      />
+      {error && (
+        <Alert variant="danger" className="mb-4">
+          {error}
+        </Alert>
+      )}
 
       {settings && (
-        <Card className="mt-6">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Rules for this competition</h2>
+        <Card className="mb-6">
+          <h2 className="type-card-title">Rules for this competition</h2>
           <div className="mt-3 space-y-3">
-            <div className="text-sm text-slate-800 dark:text-slate-200">
-              <p className="font-medium">Copy and paste is always disabled for participants</p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <div className="type-body">
+              <p className="font-medium text-ink">
+                Copy and paste is always disabled for participants
+              </p>
+              <p className="mt-1 type-body-sm">
                 The contest editor blocks copy, cut, paste, drag-and-drop, and the context menu.
                 Organizers and administrators keep clipboard access while testing.
               </p>
             </div>
-            <label className="flex items-start gap-3 text-sm text-slate-800 dark:text-slate-200">
-              <input type="checkbox" className="mt-1 h-4 w-4" checked={settings.require_fullscreen}
-                onChange={(e) => saveSettings({ ...settings, require_fullscreen: e.target.checked })} />
+            <label className="flex items-start gap-3 text-sm text-ink-secondary">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 rounded border-line-strong accent-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                checked={settings.require_fullscreen}
+                onChange={(e) =>
+                  saveSettings({ ...settings, require_fullscreen: e.target.checked })
+                }
+              />
               <span>
-                Require full screen
-                <span className="block text-xs text-slate-500 dark:text-slate-400">The editor is covered until the participant returns to full screen.</span>
+                <span className="font-medium text-ink">Require full screen</span>
+                <span className="block type-body-sm">
+                  The editor is covered until the participant returns to full screen.
+                </span>
               </span>
             </label>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Always on: invisible characters (typical of text copied from AI chat tools) are refused
-              with the exact position. The first detection is warning 1 of 2; the second bans the
-              participant from this competition.
+            <p className="type-body-sm">
+              Always on: invisible characters (typical of text copied from AI chat tools) are
+              refused with the exact position. The first detection is warning 1 of 2; the second
+              bans the participant from this competition.
             </p>
-            {saved && <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400">{saved}</p>}
+            {saved && (
+              <Alert variant="success" className="py-2">
+                {saved}
+              </Alert>
+            )}
           </div>
         </Card>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
-        <Card className="!p-0">
-          <h2 className="border-b border-slate-200 px-5 py-3 text-sm font-semibold text-slate-900 dark:border-slate-800 dark:text-white">
+      <div className="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+        <Card padding="none">
+          <h2 className="border-b border-line px-5 py-3 type-card-title">
             Participants with signals
           </h2>
           {people === null ? (
-            <p className="p-5 text-sm text-slate-500">Loading…</p>
+            <LoadingState card={false} message="Loading participants..." className="py-8" />
           ) : people.length === 0 ? (
-            <p className="p-5 text-sm text-slate-500 dark:text-slate-400">No signals recorded yet.</p>
+            <EmptyState title="No signals recorded yet" />
           ) : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            <ul className="divide-y divide-line">
               {people.map((p) => (
                 <li key={p.user_id}>
-                  <button type="button" onClick={() => openPerson(p)} aria-pressed={selected?.user_id === p.user_id}
-                    className={`w-full px-5 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 ${selected?.user_id === p.user_id ? "bg-indigo-50 dark:bg-indigo-950/40" : ""}`}>
+                  <button
+                    type="button"
+                    onClick={() => openPerson(p)}
+                    aria-pressed={selected?.user_id === p.user_id}
+                    className={`w-full px-5 py-3 text-left transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+                      selected?.user_id === p.user_id ? "bg-brand-soft" : ""
+                    }`}
+                  >
                     <span className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">@{p.username}</span>
+                      <span className="truncate text-sm font-semibold text-ink">
+                        @{p.username}
+                      </span>
                       {p.flagged > 0 && <Badge variant="danger">flagged</Badge>}
                     </span>
-                    <span className="mt-1 flex gap-1.5 text-xs">
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                       {p.high > 0 && <Badge variant="danger">{p.high} high</Badge>}
                       {p.medium > 0 && <Badge variant="warning">{p.medium} medium</Badge>}
                       {p.low > 0 && <Badge>{p.low} low</Badge>}
-                      <span className="ml-auto text-slate-500">{p.open} to review</span>
+                      <span className="ml-auto text-ink-muted">{p.open} to review</span>
                     </span>
                   </button>
                 </li>
@@ -206,63 +279,114 @@ export default function IntegrityReviewPage() {
 
         <div className="min-w-0">
           {!selected ? (
-            <div className="flex h-full min-h-48 items-center justify-center rounded-2xl border border-dashed border-slate-300 p-10 text-sm text-slate-500 dark:border-slate-700">
-              Select a participant to see what was recorded.
+            <div className="flex h-full min-h-48 items-center justify-center rounded-2xl border border-dashed border-line p-10">
+              <EmptyState
+                title="Select a participant"
+                description="Choose a participant to see what was recorded."
+              />
             </div>
           ) : (
             <Card>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">@{selected.username}</h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">{selected.full_name}</p>
-              <ol className="mt-4 space-y-3">
-                {events.map((ev) => (
-                  <li key={ev.id} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={SEVERITY_BADGE[ev.severity]}>{ev.severity.toLowerCase()}</Badge>
-                      <span className="text-sm font-medium text-slate-900 dark:text-white">{EVENT_COPY[ev.type] ?? ev.type}</span>
-                      <span className="text-xs text-slate-500">{describe(ev)}</span>
-                      <span className="ml-auto text-xs text-slate-500">{new Date(ev.created_at).toLocaleTimeString()}</span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <input aria-label="Review note" placeholder="Note (optional)" defaultValue={ev.review_notes}
-                        onChange={(e) => setNotes((n) => ({ ...n, [ev.id]: e.target.value }))}
-                        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
-                      {ev.type === "CODE_SIMILARITY" && (
-                        <button type="button" onClick={() => showCompare(ev)} className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold dark:border-slate-700 dark:text-slate-200">
-                          Compare code
-                        </button>
+              <h2 className="type-section-title">@{selected.username}</h2>
+              <p className="type-body-sm">{selected.full_name}</p>
+              {events.length === 0 ? (
+                <EmptyState title="No events for this participant" className="py-6" />
+              ) : (
+                <ol className="mt-4 space-y-3">
+                  {events.map((ev) => (
+                    <li key={ev.id} className="rounded-xl border border-line p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={SEVERITY_BADGE[ev.severity]}>
+                          {ev.severity.toLowerCase()}
+                        </Badge>
+                        <span className="text-sm font-medium text-ink">
+                          {EVENT_COPY[ev.type] ?? ev.type}
+                        </span>
+                        <span className="text-xs text-ink-muted">{describe(ev)}</span>
+                        <span className="ml-auto text-xs text-ink-muted">
+                          {new Date(ev.created_at).toLocaleTimeString()}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <Input
+                          aria-label="Review note"
+                          placeholder="Note (optional)"
+                          defaultValue={ev.review_notes}
+                          containerClassName="min-w-0 flex-1"
+                          onChange={(e) =>
+                            setNotes((n) => ({ ...n, [ev.id]: e.target.value }))
+                          }
+                        />
+                        {ev.type === "CODE_SIMILARITY" && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => showCompare(ev)}
+                          >
+                            Compare code
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={ev.review_status === "DISMISSED" ? "primary" : "secondary"}
+                          onClick={() => review(ev, "DISMISSED")}
+                          aria-pressed={ev.review_status === "DISMISSED"}
+                        >
+                          Dismiss
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={ev.review_status === "FLAGGED" ? "danger" : "dangerSoft"}
+                          onClick={() => review(ev, "FLAGGED")}
+                          aria-pressed={ev.review_status === "FLAGGED"}
+                        >
+                          Flag
+                        </Button>
+                      </div>
+                      {ev.reviewed_by && (
+                        <p className="mt-1.5 text-xs text-ink-muted">
+                          {ev.review_status.toLowerCase()} by @{ev.reviewed_by}
+                        </p>
                       )}
-                      <button type="button" onClick={() => review(ev, "DISMISSED")} aria-pressed={ev.review_status === "DISMISSED"}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${ev.review_status === "DISMISSED" ? "bg-slate-700 text-white" : "border border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-200"}`}>
-                        Dismiss
-                      </button>
-                      <button type="button" onClick={() => review(ev, "FLAGGED")} aria-pressed={ev.review_status === "FLAGGED"}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${ev.review_status === "FLAGGED" ? "bg-rose-600 text-white" : "border border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300"}`}>
-                        Flag
-                      </button>
-                    </div>
-                    {ev.reviewed_by && (
-                      <p className="mt-1.5 text-xs text-slate-500">{ev.review_status.toLowerCase()} by @{ev.reviewed_by}</p>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </Card>
-          )}
-          {compare && (
-            <Card className="mt-4">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Side by side</h3>
-              <div className="mt-3 grid gap-3 md:grid-cols-2">
-                {compare.map((sub) => (
-                  <div key={sub.id} className="min-w-0">
-                    <p className="text-xs text-slate-500">@{sub.username}, {new Date(sub.submitted_at).toLocaleTimeString()}</p>
-                    <pre className="mt-1 max-h-96 overflow-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">{sub.source_code}</pre>
-                  </div>
-                ))}
-              </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
             </Card>
           )}
         </div>
       </div>
+
+      <Dialog
+        open={compare !== null}
+        onClose={() => setCompare(null)}
+        title="Side by side"
+        description="Accepted code compared with another participant's submission."
+        size="xl"
+        footer={
+          <Button type="button" variant="secondary" onClick={() => setCompare(null)}>
+            Close
+          </Button>
+        }
+      >
+        {compare && (
+          <div className="grid gap-3 md:grid-cols-2">
+            {compare.map((sub) => (
+              <div key={sub.id} className="min-w-0">
+                <p className="text-xs text-ink-muted">
+                  @{sub.username}, {new Date(sub.submitted_at).toLocaleTimeString()}
+                </p>
+                <pre className="mt-1 max-h-96 overflow-auto rounded-lg bg-surface-muted p-3 font-mono text-xs text-ink">
+                  {sub.source_code}
+                </pre>
+              </div>
+            ))}
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }
