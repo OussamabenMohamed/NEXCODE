@@ -366,12 +366,29 @@ export function PageHeader({
 export function TableContainer({
   children,
   className,
+  ariaLabel,
+  bleed = true,
 }: {
   children: React.ReactNode;
   className?: string;
+  /** When provided, the scroll container becomes a labelled keyboard-focusable region. */
+  ariaLabel?: string;
+  /** Bleed edge-to-edge on small screens inside padded cards. Disable inside unpadded cards. */
+  bleed?: boolean;
 }) {
   return (
-    <div className={cn("-mx-6 overflow-x-auto px-6 sm:mx-0 sm:px-0", className)}>
+    <div
+      role={ariaLabel ? "region" : undefined}
+      aria-label={ariaLabel}
+      tabIndex={ariaLabel ? 0 : undefined}
+      className={cn(
+        "relative overflow-x-auto",
+        bleed && "-mx-6 px-6 sm:mx-0 sm:px-0",
+        ariaLabel &&
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
+        className,
+      )}
+    >
       <div className="min-w-full">{children}</div>
     </div>
   );
